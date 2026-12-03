@@ -1,0 +1,68 @@
+# The live set's MIDI (an AKAI Force): Song Position and Continue, the mutes and the banks by note and CC
+wait 200
+# Song Position 37 (sixteenths: 0x25), Continue: from there (the phrase's step 37)
+midi F2 25 00
+midi FB 0 0
+wait 10
+expect playing 1
+expect phrase 37
+# Stop, Start: from the top
+midi FC 0 0
+wait 10
+expect playing 0
+midi FA 0 0
+wait 10
+expect phrase 0
+# Stop, Continue with no Song Position: on from where it stopped
+wait 300
+midi FC 0 0
+wait 10
+midi FB 0 0
+wait 10
+expect phrase >1
+# C0 (24): track 1 muted, again: on
+expect mute 0
+midi 90 18 64
+wait 10
+expect mute 1
+shot mute.png
+midi 90 18 64
+wait 10
+expect mute 0
+# CC 80: 64 and up muted, below on (sent again: stays)
+midi B0 50 7F
+wait 10
+expect mute 1
+midi B0 50 7F
+wait 10
+expect mute 1
+midi B0 50 0
+wait 10
+expect mute 0
+# E0 (28) and CC 84: the acid line's
+midi 90 1C 64
+wait 10
+expect apar7 1
+midi B0 54 0
+wait 10
+expect apar7 0
+# D-1 (13): bank 2 is empty, not made
+midi FC 0 0
+wait 10
+midi 90 0D 64
+wait 10
+expect bank 0
+expect banks 1
+# bank 2 made on the panel (SEL + white key 2); C-1 (12): bank 1, D-1: bank 2
+tap SEL
+tapkey w1
+wait 10
+expect bank 1
+midi 90 0C 64
+wait 10
+expect bank 0
+midi 90 0D 64
+wait 10
+expect bank 1
+shot bank.png
+expect dropped 0

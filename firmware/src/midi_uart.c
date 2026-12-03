@@ -3,8 +3,9 @@
 /* MIDI IN on the TRS jack (ported from Felucca 1.0's midi_uart.c): PH8 -> input channel 1 -> UART1
  * RX, 31250 baud, RX DMA into a 128-byte ring, polled from the TIMER5 ISR outside the render, the
  * same context as usb_poll. Channel messages and Clock / Start / Continue / Stop go into midi_in_q
- * beside USB's, as USB-MIDI packets (cable 0, CIN = status >> 4), so the engine cannot tell them
- * apart; other system messages and SysEx are ignored (no SysEx -> UBOOT from the jack). */
+ * beside USB's, as USB-MIDI packets (cable 0, CIN = status >> 4; Song Position CIN 3), so the engine
+ * cannot tell them apart; other system messages (MTC too) and SysEx are ignored (no SysEx -> UBOOT from
+ * the jack). */
 #include "../hal/fm1_uart.h"   /* registers; relative, so the host test finds it too */
 
 #define UM_RING 128u
@@ -45,7 +46,7 @@ static void um_byte(uint32_t b)
     }
     if (b & 0x80u) {
         um.sysex = b == 0xF0u;
-        um.st = b < 0xF0u ? (uint8_t)b : 0;        /* system common / SysEx end running status */
+        um.st = b < 0xF0u || b == 0xF2u ? (uint8_t)b : 0;   /* system common / SysEx end running status */
         um.need = (uint8_t)um_len(b);
         um.got = 0;
         return;
@@ -60,10 +61,12 @@ static void um_byte(uint32_t b)
     {
         uint32_t d1 = um.need == 2u ? um.d0 : b, d2 = um.need == 2u ? b : 0u;
         um.got = 0;
-        if (um_put((um.st >> 4) | (uint32_t)um.st << 8 | d1 << 16 | d2 << 24))
+        if (um_put((um.st == 0xF2u ? 3u : um.st >> 4u) | (uint32_t)um.st << 8 | d1 << 16 | d2 << 24))
             um.msgs++;
         else
             um.drops++;
+        if (um.st == 0xF2u)
+            um.st = 0;                             /* (no running status for system common) */
     }
 }
 

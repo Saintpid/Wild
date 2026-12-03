@@ -445,7 +445,9 @@ Notes:
   C1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œE1 (36ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ40)   New pattern for tracks 1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4 (36ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ39) and acid (40 = E1)
   C2 (48)         New patterns for all drum tracks
   C3ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œC5 (60ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ84)   Root note for the pitched tracks (C3 = no transposition)
-  A note starts playback if it is stopped.
+  C-1 to G-1 (12-19)  Bank 1-8, as SEL + a white key (it waits for Switch's 1 the same way). An empty bank is not made: the screen says EMPTY.
+  C0 to E0 (24-28)    Mute track 1-5 on / off, as black keys 5-9
+  A note C1 and up starts playback if it is stopped.
 
 Controllers (CC):
   102ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ106  The sound macros on all drum tracks: Deviance, Length, Edge, Ring, Ring tone
@@ -463,12 +465,14 @@ Controllers (CC):
   118      New patterns on all tracks (value 64 or higher)
   74       Acid cutoff
   71       Acid resonance
+  80-84    Mute track 1-5: 64 or higher muted, below on (for a toggle button or a fader)
   120/123  Stop
 
 Program Change 0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ63:  Loads preset 1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ64.
 
-MIDI clock:
-  n001se follows incoming clock, and the screen then shows EXT by the tempo. Start and Continue start from the top, Stop stops. When the clock stops coming, its own tempo takes over again.
+MIDI clock (an AKAI Force, a DAW, a drum machine):
+  Wild follows incoming clock, and the screen then shows EXT by the tempo. Started by the clock it also keeps in phase with it: every tick says where the pattern should be, so it never drifts away over a long set. Start starts from the top. Continue starts at the Song Position the clock sent (the Force sends one when you play from somewhere in a song), or where it stopped. Stop stops. When the clock stops coming, its own tempo takes over again. PLAY on the FM-1 still starts it on its own, then only the tempo follows.
+  MIDI Time Code (MTC) is ignored: it is a time, not a tempo or a beat. Send MIDI Clock to the FM-1 (on the Force: Preferences, Sync, MIDI Clock on for the port the FM-1 is on).
 
 ====================================================================
 

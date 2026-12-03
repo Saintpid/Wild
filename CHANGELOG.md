@@ -5,6 +5,23 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.59
+
+Firmware identity FM-1_893. Ready to be played from an AKAI Force (or any MIDI clock).
+
+- On MIDI clock Wild now keeps in step with the ticks themselves, not just their tempo. Before, it took
+  the tempo and then counted on its own, so over a long set it could slowly drift away from the Force.
+  Now each tick says where the pattern should be, and Wild follows.
+- Song Position: play the Force from the middle of a song and Wild starts at the same place in its
+  patterns. Continue goes on from there (or from where it stopped); Start still starts from the top.
+  Before, Continue started from the top too.
+- Mutes from MIDI: notes C0 to E0 mute and unmute tracks 1 to 5, like the black keys 5 to 9. CC 80 to 84
+  set them for a toggle button or a fader: 64 and up muted, below on.
+- Banks from MIDI: notes C-1 to G-1 switch to bank 1 to 8, as SEL and a white key do, waiting for the
+  Switch setting's 1 the same way. An empty bank is not made from MIDI; the screen says EMPTY.
+- MIDI Time Code is not needed and is ignored: it is a time, with no tempo or beat. Send MIDI Clock to
+  the FM-1 (on the Force: Preferences, Sync).
+
 ## 0.3.58
 
 Firmware identity FM-1_892. A lighter screen.

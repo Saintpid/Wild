@@ -321,6 +321,7 @@ void ne_new_sound(int t, int kind) { post(C_SOUND, t, kind, 0, 0, 0); }
 void ne_hit(int t, int vel, int note) { post(C_HIT, t, vel, note, 0, 0); }
 void ne_midi_note(int note, int vel) { post(C_NOTE, 0, note, vel, 0, 0); }
 void ne_clock(int m) { post(C_CLOCK, 0, m, 0, 0, 0); }
+void ne_song_pos(int sixteenths) { post(C_CLOCK, 0, NE_CLK_SPP, sixteenths, 0, 0); }
 void ne_voices(int n) { post(C_VOICES, 0, n, 0, 0, 0); }
 void ne_panic(void) { post(C_PANIC, 0, 0, 0, 0, 0); }
 void ne_space_shift(void) { post(C_SPACE, 0, 0, 0, 0, 0); }
@@ -1559,10 +1560,35 @@ void ne_acid_restore(const ne_acid_t *s)
 
 /* ------------------------------------------------------------ MIDI clock --- */
 /* 24 ticks a quarter, 6 a step. The tempo is the ticks' (smoothed); while they come (the last within
- * ~0.5 s) G_TEMPO waits. Start and continue start the pattern from its top, stop stops it. */
-static uint32_t clk_last, clk_n, clk_seen;
+ * ~0.5 s) G_TEMPO waits. Started by the clock (Start: from the top; Continue: from the Song Position, or
+ * where it stopped) the steps also keep in phase with the ticks: each tick says where the pattern should
+ * be, a fifth of the difference is taken up (a step or more: there at once). Stop stops it. */
+static uint32_t clk_last, clk_n, clk_seen, clk_tick, clk_spp;
+static uint8_t clk_run;                          /* playing from the clock's Start / Continue: in phase */
 static float clk_avg;
-static void clock_msg(int m, uint32_t now)
+static void clock_lock(void)
+{
+    float len = NE_SR * 60.0f / (seq.bpm < 20.0f ? 20.0f : seq.bpm) / 4.0f;
+    float want = (float)clk_tick * (1.0f / 6.0f), err = want - ((float)seq.steps - seq.to_next / len);
+    if (err > 1.0f || err < -1.0f) {             /* lost (a late start, a hiccup): there at once */
+        uint32_t s = (clk_tick + 5u) / 6u;
+        seq.steps = s;
+        seq.to_next = ((float)s - want) * len;
+    } else {
+        err *= 0.2f;
+        seq.to_next -= (err > 0.1f ? 0.1f : err < -0.1f ? -0.1f : err) * len;
+    }
+}
+static void clock_go(uint32_t at)                /* playing from step `at` (16ths, as Song Position) */
+{
+    nseq_start(&seq);
+    seq.steps = at;
+    if (at)
+        nacid_reset(&acid);                      /* (step 0 resets it itself) */
+    clk_tick = at * 6u;
+    clk_run = 1;
+}
+static void clock_msg(int m, int arg, uint32_t now)
 {
     if (m == NE_CLK_TICK) {
         if (clk_n && now - clk_last < 22050u) {
@@ -1578,9 +1604,23 @@ static void clock_msg(int m, uint32_t now)
         clk_n++;
         clk_last = now;
         clk_seen = now;
-    } else if (m == NE_CLK_START || m == NE_CLK_CONTINUE) {
-        nseq_start(&seq);
+        if (clk_run && seq.playing) {
+            clock_lock();
+            clk_tick++;
+        }
+    } else if (m == NE_CLK_START) {
+        clk_spp = 0;
+        clock_go(0);
+    } else if (m == NE_CLK_CONTINUE) {
+        clock_go(clk_spp);
+    } else if (m == NE_CLK_SPP) {
+        clk_spp = (uint32_t)arg;
+        if (clk_run && seq.playing)              /* (moved while playing: there) */
+            clock_go(clk_spp);
     } else if (m == NE_CLK_STOP) {
+        if (seq.playing)
+            clk_spp = seq.steps;                 /* Continue: from here (on the ticks, it is theirs) */
+        clk_run = 0;
         nseq_stop(&seq);
         rumble_stop();
     }
@@ -1597,6 +1637,7 @@ static void drain(void)
         case C_SET: gset(c.a, c.b); break;
         case C_TSET: tset_k(c.t, c.a, c.b, c.c); break;
         case C_PLAY:
+            clk_run = 0;                         /* (the panel's PLAY: our own phase) */
             if (c.a && !seq.playing)
                 nseq_start(&seq);
             else if (!c.a && seq.playing) {
@@ -1636,9 +1677,9 @@ static void drain(void)
                 nseq_midi_note(&seq, c.a, c.b);
             }
             break;
-        case C_CLOCK: clock_msg(c.a, seq.now); break;
+        case C_CLOCK: clock_msg(c.a, c.b, seq.now); break;
         case C_VOICES: fm.voice_limit = c.a < 2 ? 2 : c.a > NFM_VOICES ? NFM_VOICES : c.a; break;
-        case C_PANIC: nseq_stop(&seq); nfm_stop_all(&fm); nacid_stop(&acid); rumble_stop(); ngen_stop(&gen); gen_gain = 0.0f; break;
+        case C_PANIC: clk_run = 0; nseq_stop(&seq); nfm_stop_all(&fm); nacid_stop(&acid); rumble_stop(); ngen_stop(&gen); gen_gain = 0.0f; break;
         case C_SPACE: nfx_space_shift(&fx); break;
         case C_CLEAR: {                /* CLEAR ALL (-1), CLEAR TRACK (the one): no hits, no notes */
             if (c.t < 0)
