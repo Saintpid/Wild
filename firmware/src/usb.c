@@ -644,8 +644,13 @@ static void ep1_rx(void)
             uint32_t k, nb = cin == 4u || cin == 7u ? 3u : cin == 6u ? 2u : 1u;
             for (k = 0; k < nb; k++)
                 sysex_byte(ep1rx[i + 1 + k]);
-        } else if (((cin >= 8u && cin <= 0xEu) || (cin == 0xFu && ep1rx[i + 1] >= 0xF8u)) && mi_w - mi_r < MQ) {
-            /* CIN 0xF: a single byte; the real-time ones (clock, start, continue, stop) matter */
+        } else if (((cin >= 8u && cin <= 0xEu) || (cin == 0xFu && ep1rx[i + 1] >= 0xF8u)
+#ifndef FELUCCA_LOADER
+                    || (cin == 3u && ep1rx[i + 1] == 0xF2u)  /* (the update loader stays byte for byte) */
+#endif
+                    ) && mi_w - mi_r < MQ) {
+            /* CIN 0xF: a single byte; the real-time ones (clock, start, continue, stop) matter. CIN 3:
+             * Song Position (MTC's quarter frames, CIN 2, are not ours) */
             midi_in_q[mi_w % MQ] = pkt;
             RING_PUBLISH();
             mi_w++;

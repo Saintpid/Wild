@@ -129,8 +129,9 @@ void ne_generate(int track);                         /* a new pattern; -1: every
 void ne_new_sound(int track, int kind);              /* a new base patch of that kind (-1: the track's own) */
 void ne_hit(int track, int vel, int note);           /* play the sound now (vel 1..127, note in semitones) */
 void ne_midi_note(int note, int vel);                /* nseq's map: C1.. new pattern, C2 all, C3..C5 root */
-enum { NE_CLK_TICK, NE_CLK_START, NE_CLK_CONTINUE, NE_CLK_STOP };
-void ne_clock(int msg);                              /* MIDI clock in: ticks set the tempo, start / stop */
+enum { NE_CLK_TICK, NE_CLK_START, NE_CLK_CONTINUE, NE_CLK_STOP, NE_CLK_SPP };
+void ne_clock(int msg);                              /* MIDI clock in: ticks set the tempo and the phase, start / stop */
+void ne_song_pos(int sixteenths);                    /* Song Position: where Continue starts */
 void ne_voices(int limit);                           /* the CPU guard: new hits use this many voices */
 void ne_panic(void);
 void ne_space_shift(void);                           /* SPACE moves the room now, by its chance (SEL) */

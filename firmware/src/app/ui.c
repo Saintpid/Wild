@@ -1030,6 +1030,31 @@ static void say_bar(int b)
     say(s, "SHOWN");
 }
 
+/* a track's mute: on (1), off (0) or the other way (-1); a mute key, MIDI too */
+static void mute_set(int m, int on)
+{
+    char a[8] = {'T', 'R', 'A', 'C', 'K', ' ', (char)('1' + m), 0};
+    int was = m == NE_ACID ? proj.a[A_MUTE] : proj.t[m][T_MUTE];
+    if (sc_chance()) {                               /* in a scene by chance: the original's mutes */
+        sc_was[m][0] = (int16_t)(on < 0 ? !sc_was[m][0] : on);
+        say(a, sc_was[m][0] ? "MUTED AFTER" : "ON AFTER");
+        return;
+    }
+    if (on < 0)
+        on = !was;
+    else if (on == was)
+        return;
+    /* (recorded like its knob: REC on and playing, a lane of its mutes; REC held, that lane erased) */
+    if (auto_touch(m == NE_ACID ? KA | A_MUTE : KT | T_MUTE, m == NE_ACID ? 0 : m))
+        return;
+    undo_mark(0);
+    if (m == NE_ACID)
+        knob_set(KA | A_MUTE, on);
+    else
+        tpar_set(m, T_MUTE, on);
+    say(a, on ? "MUTED" : "ON");                     /* (the track stays: SEL + the key selects) */
+}
+
 static void black_down(int b)
 {
     int t = ui.track;
@@ -1059,31 +1084,13 @@ static void black_down(int b)
     }
     if (b >= BK_MUTE1 && b <= BK_MUTE5) {
         int m = b - BK_MUTE1;
-        char a[8] = {'T', 'R', 'A', 'C', 'K', ' ', (char)('1' + m), 0};
         if ((ui.bank_select || sel_held()) && !ui.list) {   /* SEL (tapped or held): the track, a quick jump */
             ui.bank_select = 0;
             ui.btn_used |= 1u << B_SEL;
             select_track(m);
             return;
         }
-        if (sc_chance()) {                           /* in a scene by chance: the original's mutes */
-            sc_was[m][0] = (int16_t)!sc_was[m][0];
-            say(a, sc_was[m][0] ? "MUTED AFTER" : "ON AFTER");
-            return;
-        }
-        /* (recorded like its knob: REC on and playing, a lane of its mutes; REC held, that lane erased) */
-        if (auto_touch(m == NE_ACID ? KA | A_MUTE : KT | T_MUTE, m == NE_ACID ? 0 : m))
-            return;
-        undo_mark(0);
-        if (m == NE_ACID)
-            knob_set(KA | A_MUTE, !proj.a[A_MUTE]);
-        else
-            tpar_set(m, T_MUTE, !proj.t[m][T_MUTE]);
-        if (!(m == NE_ACID ? proj.a[A_MUTE] : proj.t[m][T_MUTE])) {
-            say(a, "ON");                            /* (the track stays: SEL + the key selects) */
-        } else {
-            say(a, "MUTED");
-        }
+        mute_set(m, -1);
     } else if ((b == BK_PATTERN || b == BK_SOUND) && (ui.btn >> B_GLO & 1u)) {
         ui.btn_used |= 1u << B_GLO;                  /* GLO held: every track (GLO keeps its page) */
         undo_mark(0);
@@ -1514,16 +1521,20 @@ static void button(int b)
 
 /* ------------------------------------------------------------- MIDI --- */
 /* Notes follow nseq's map: C1 D1.. (36..40) a new pattern for track 1..5, C2 (48) for all, C3..C5
- * (60..84) the root of the pitched tracks and the acid line. Controllers (as n001se in FM1 Open):
+ * (60..84) the root of the pitched tracks and the acid line; below, the live set's: C-1..G-1 (12..19) bank
+ * 1..8 (as SEL + a white key, on its Switch; an empty one is not made), C0..E0 (24..28) track 1..5's mute
+ * on / off. Controllers (as n001se in FM1 Open):
  * 102..106 the sounds' macros (all tracks), 107 108 chaos and motion, 109..112 filter, drive, delay,
  * reverb, 113 swing, 114 loose, 115 max hits, 7 / 116 level, 117 new sounds (all), 118 new patterns
- * (all), 74 / 71 the acid line's cutoff / resonance, 120 / 123 stop. */
+ * (all), 74 / 71 the acid line's cutoff / resonance, 80..84 track 1..5 muted (64 and up) or not,
+ * 120 / 123 stop. */
 static void midi_cc(uint32_t cc, uint32_t v)
 {
     static const uint8_t MAC[5] = {T_DEV, T_STRESS, T_SPIKE, T_BLEED, T_FLUID};
     static const uint8_t FXG[4] = {G_FILTER, G_DRIVE, G_DELAY, G_REVERB};
     int pc = (int)(v * 100u / 127u), t;
-    undo_mark(3u << 24 | cc);
+    if (cc < 80u || cc > 84u)
+        undo_mark(3u << 24 | cc);                 /* (a mute: its own) */
     if (cc >= 102u && cc <= 106u) {
         for (t = 0; t < NE_TRACKS; t++)
             tpar_set(t, MAC[cc - 102u], pc);
@@ -1544,6 +1555,8 @@ static void midi_cc(uint32_t cc, uint32_t v)
         ne_generate(-1);
         auto_new_pattern(-1);
         mark_dirty();
+    } else if (cc >= 80u && cc <= 84u) {
+        mute_set((int)cc - 80, v >= 64u);
     } else if (cc == 74u || cc == 71u) {
         knob_set(KA | (cc == 74u ? A_CUTOFF : A_RESO), pc);
     } else if (cc == 120u || cc == 123u) {
@@ -1560,11 +1573,24 @@ static void midi_in(void)
             ne_clock(st == 0xF8u ? NE_CLK_TICK : st == 0xFAu ? NE_CLK_START : st == 0xFBu ? NE_CLK_CONTINUE : NE_CLK_STOP);
             continue;
         }
+        if (st == 0xF2u) {                                  /* Song Position: where Continue starts */
+            ne_song_pos((int)(d1 | d2 << 7));
+            continue;
+        }
         if (st >= 0xF0u)
             continue;                                       /* sysex and the rest: not ours */
         if (proj.g[G_MIDICH] && (st & 0x0Fu) + 1u != (uint32_t)proj.g[G_MIDICH])
             continue;
-        if (type == 0x90u && d2) {
+        if (type == 0x90u && d2 && d1 >= 12u && d1 <= 19u) {
+            int n = (int)d1 - 12;                    /* C-1..G-1: bank 1..8 */
+            ui.list = L_NONE;
+            if (n == proj.bank || proj_bank_has(n))
+                bank_go(n, 0);
+            else
+                say_bank(0, n, "EMPTY");
+        } else if (type == 0x90u && d2 && d1 >= 24u && d1 <= 28u) {
+            mute_set((int)d1 - 24, -1);              /* C0..E0: track 1..5's mute */
+        } else if (type == 0x90u && d2) {
             if (d1 >= 36u && d1 <= 48u)
                 undo_mark(0);
             ne_midi_note((int)d1, (int)d2);

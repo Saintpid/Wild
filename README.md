@@ -1,4 +1,6 @@
-# Wild 0.3.53 - experimental FM-1 firmware
+# Wild 0.3.59 - experimental FM-1 firmware
+
+**0.3.59: Played from an AKAI Force (or any MIDI clock).** On the clock Wild now stays in phase with the ticks, not just their tempo, so it no longer drifts away over a long set. Song Position and Continue start where the Force is. Notes C0-E0 mute tracks 1-5 (CC 80-84 too) and notes C-1 to G-1 switch banks 1-8. MIDI Time Code is not needed: the clock carries both the tempo and the place.
 
 **0.3.58: A lighter screen.** The tracks are drawn row by row and only where something changed, so the screen keeps up in heavy passages; on battery the USB check no longer stops it for a moment each second.
 
@@ -255,6 +257,7 @@ command.
 | **Banks page (EDIT twice)** | **Sync**: at a change of bank every track in line with track 1 (which goes on as it is). **Switch**: Now, or wait for the 1 of the phrase's next 1, 4 or 8 bars (SEL and the waiting bank's key blink) |
 | **SEL + black 5-9** | Select that track, a quick jump (SEL tapped first or held); nothing is muted |
 | **SEL + white 16** | Chance: a new scene by chance at every press (the bank keeps its original) |
+| **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 
 In bars 4 and 8 of the phrase the beats 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4 count big over the sequencer, so it is easy to place

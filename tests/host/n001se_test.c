@@ -827,6 +827,63 @@ int main(int argc, char **argv)
                "steady %d\n", off, 600, syncd, steady);
         CHECK(off == 0 && syncd && steady, "one clock: %d off, sync %d, steady %d", off, syncd, steady);
     }
+    /* the Force's clock: 24 ticks a quarter at 123.4 BPM, handed over in bunches every 30 ms (the panel's
+     * loop: they come up to 30 ms late), 64 bars from Start: the steps keep in phase with the ticks as
+     * they come (late by the bunching, ~15 ms, and steady: within +-12 ms of that), not just the tempo.
+     * Song Position 37 and Continue: from the 37th sixteenth; Stop, Continue: from where it stopped */
+    {
+        const nseq *q = ne_seq();
+        const double per = 44100.0 * 60.0 / (123.4 * 24.0);   /* samples a tick */
+        double now = 0.0, lo = 1e9, hi = -1e9, sum = 0.0, err;
+        uint32_t ticks = 0, sent = 0, n = 0;
+        int first, stop_at;
+        ne_init();
+        ne_set(G_TEMPO, 120);
+        ne_clock(NE_CLK_START);
+        while (ticks < 6u * 16u * 64u) {
+            if (now >= (double)sent * 1323.0) {             /* the panel's loop: every tick due */
+                for (; (double)ticks * per <= now; ticks++)
+                    ne_clock(NE_CLK_TICK);
+                sent++;
+            }
+            ne_render(blk, 64, 4096);
+            now += 64.0;
+            if (ticks > 6u * 16u * 8u) {                    /* (8 bars to settle) */
+                float len = 44100.0f * 60.0f / q->bpm / 4.0f;
+                err = (now / (6.0 * per) - ((double)q->steps - (double)q->to_next / (double)len)) * (6.0 * per) / 44.1;
+                lo = err < lo ? err : lo;
+                hi = err > hi ? err : hi;
+                sum += err;
+                n++;
+            }
+        }
+        sum /= (double)n;
+        ne_clock(NE_CLK_STOP);
+        ne_song_pos(37);
+        ne_clock(NE_CLK_CONTINUE);
+        ne_clock(NE_CLK_TICK);
+        render(1, 0);
+        first = q->track[0].last;
+        for (k = 0; k < 6 * 10; k++) {                  /* ten steps on */
+            ne_clock(NE_CLK_TICK);
+            ne_render(blk, 256, 4096);
+            ne_render(blk, (uint32_t)(per + 0.5) - 256u * 3u, 4096);
+            ne_render(blk, 256, 4096);
+            ne_render(blk, 256, 4096);
+        }
+        ne_clock(NE_CLK_STOP);
+        stop_at = (int)q->steps;
+        ne_clock(NE_CLK_CONTINUE);
+        ne_clock(NE_CLK_TICK);
+        render(1, 0);
+        printf("the clock: steps %.1f ms behind the ticks on average over 64 bars, %.1f to %.1f, at %.1f BPM; "
+               "Song Position 37: step %d (of %d); Continue after a stop at %d: step %d\n", sum, lo, hi,
+               (double)q->bpm, first, q->track[0].length, stop_at, (int)q->steps - 1);
+        CHECK(sum > 5.0 && sum < 25.0 && hi - sum < 12.0 && sum - lo < 12.0, "the clock: %.1f ms (%.1f..%.1f)", sum, lo, hi);
+        CHECK(first == 37 % q->track[0].length, "Song Position 37: step %d", first);
+        CHECK((int)q->steps - 1 >= stop_at - 1 && (int)q->steps - 1 <= stop_at, "Continue: %d after %d",
+              (int)q->steps - 1, stop_at);
+    }
     /* a change of bank while playing: what sounds rings on (track 1's kick not cut) */
     {
         int before, after;
