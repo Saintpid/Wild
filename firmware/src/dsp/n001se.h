@@ -60,6 +60,7 @@ enum {
     G_SKNOB, G_AKNOB,                               /* 0 original; 1.. the PRESETS choices */
     G_SYNC,                                          /* a change of bank: every track in line with track 1 (the UI's) */
     G_SWITCH,                                        /* ...when it happens: NE_SWITCH_* (the UI's) */
+    G_PFXREL,                                        /* a let-go effect key ends on the next NE_REL_* */
     G_NPARAMS
 };
 enum { NE_SEL_CHANCE, NE_SEL_AB, NE_SEL_COPY, NE_SEL_MODES };
@@ -128,6 +129,18 @@ void ne_step(int track, int step, int on, int vel, int note);
 void ne_generate(int track);                         /* a new pattern; -1: every unmuted track */
 void ne_new_sound(int track, int kind);              /* a new base patch of that kind (-1: the track's own) */
 void ne_hit(int track, int vel, int note);           /* play the sound now (vel 1..127, note in semitones) */
+/* PERFORM: effects on the whole mix while a key is held (LIVE's white keys 6-16). Down: it starts (a
+ * repeat, Roll and Reverse on the next sixteenth, the rest at once); up: it ends on the next sixteenth,
+ * eighth, quarter or bar (G_PFXREL), at once when stopped. Repeat, Roll, Reverse and Tape stop play from
+ * the glitches' ring, one at a time: the last key wins. Chaos plays them too (ne_perf_on shows all). */
+enum { NE_PF_REP16, NE_PF_REP8, NE_PF_ROLL, NE_PF_REVERSE, NE_PF_TAPE,      /* from the ring */
+       NE_PF_LOWPASS, NE_PF_HIGHPASS, NE_PF_GATE, NE_PF_CRUSH,             /* on the bus */
+       NE_PF_ECHO, NE_PF_WASH,                                             /* into the delay / the reverb */
+       NE_PFX };
+enum { NE_REL_16TH, NE_REL_8TH, NE_REL_QUARTER, NE_REL_BAR };
+void ne_perf(int fx, int on);
+const char *ne_perf_name(int fx);
+extern volatile uint16_t ne_perf_on;                 /* bits: the effects playing now (keys' and Chaos's) */
 void ne_midi_note(int note, int vel);                /* nseq's map: C1.. new pattern, C2 all, C3..C5 root */
 enum { NE_CLK_TICK, NE_CLK_START, NE_CLK_CONTINUE, NE_CLK_STOP, NE_CLK_SPP };
 void ne_clock(int msg);                              /* MIDI clock in: ticks set the tempo and the phase, start / stop */

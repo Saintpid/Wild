@@ -10,6 +10,25 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 static int32_t blk[2 * 256];
+static float render(int blocks, FILE *wav);
+/* the highs' share of the left channel over blocks: first differences' energy to the energy */
+static float highs(int blocks, float *energy)
+{
+    float d = 0.0f, e = 0.0f, x0 = 0.0f;
+    int b, i;
+    for (b = 0; b < blocks; b++) {
+        render(1, 0);
+        for (i = 0; i < 256; i++) {
+            float y = (float)blk[2 * i] * (1.0f / 8388608.0f);
+            if (b || i)
+                d += (y - x0) * (y - x0);
+            e += y * y;
+            x0 = y;
+        }
+    }
+    *energy = e;
+    return d / (e + 1e-9f);
+}
 
 static float render(int blocks, FILE *wav)
 {
@@ -900,6 +919,154 @@ int main(int argc, char **argv)
             after += ne_fm()->voice[k].slot >= 0 && !ne_fm()->voice[k].fading;
         printf("a change of bank while playing: %d voices sounding, %d still after\n", before, after);
         CHECK(before > 0 && after == before, "restore while playing: %d voices, %d after", before, after);
+    }
+    /* PERFORM: the effect keys (ne_perf) */
+    {
+        static float buf[188 * 256];
+        const nseq *q = ne_seq();
+        const float step = 60.0f / 112.0f * NE_SR / 4.0f;
+        int n, on_at, off_at, rel_at, j;
+        float d, e, x0, x1;
+#define PF(f) (ne_perf_on >> (f) & 1u)
+#define FRESH() do { ne_init(); ne_set(G_SWING, 0); ne_set(G_GLUE, 0); ne_set(G_CHAOS, 0); ne_play(1); render(200, 0); } while (0)
+        /* Repeat 1/16 held: on from the next sixteenth, the same sixteenth again and again */
+        FRESH();
+        ne_perf(NE_PF_REP16, 1);
+        for (n = 0; !PF(NE_PF_REP16) && n < 100; n++)
+            render(1, 0);
+        on_at = n;
+        render(4, 0);                            /* (past its way in) */
+        for (n = 0; n < (int)(sizeof buf / sizeof buf[0]); n += 256) {
+            render(1, 0);
+            for (j = 0; j < 256; j++)
+                buf[n + j] = (float)blk[2 * j] * (1.0f / 8388608.0f);
+        }
+        for (j = 0, d = e = 0.0f; j + (int)step < n; j++) {
+            float y = buf[j] - buf[j + (int)step];
+            d += y < 0.0f ? -y : y;
+            e += buf[j] < 0.0f ? -buf[j] : buf[j];
+        }
+        printf("Repeat 1/16 held: on after %d blocks, the sixteenth again: differs by %.4f of its level\n", on_at, (double)(d / e));
+        CHECK(on_at <= (int)(step / 256.0f) + 2 && e > 1.0f && d < 0.02f * e, "Repeat 1/16: on after %d blocks, differs %f of %f",
+              on_at, (double)d, (double)e);
+        /* let go: off on the next sixteenth (Release 1/16) */
+        rel_at = (int)q->steps;
+        ne_perf(NE_PF_REP16, 0);
+        for (n = 0; PF(NE_PF_REP16) && n < 400; n++)
+            render(1, 0);
+        off_at = (int)q->steps;
+        CHECK(off_at - rel_at >= 1 && off_at - rel_at <= 2, "Repeat 1/16 let go at step %d: off at %d", rel_at, off_at);
+        /* Release Bar: Low-pass held over a bar line ends on it; a beat in, its highs are gone */
+        FRESH();
+        ne_set(G_PFXREL, NE_REL_BAR);
+        x1 = highs(740, &e);                    /* two bars: the highs' share before */
+        ne_perf(NE_PF_LOWPASS, 1);
+        d = highs(740, &e);
+        printf("Low-pass held two bars: the highs' share %.5f, %.5f before\n", (double)d, (double)x1);
+        CHECK(PF(NE_PF_LOWPASS) && d < 0.05f * x1, "Low-pass: highs %f, before %f", (double)d, (double)x1);
+        rel_at = (int)q->steps;
+        ne_perf(NE_PF_LOWPASS, 0);
+        for (n = 0; PF(NE_PF_LOWPASS) && n < 1000; n++)
+            render(1, 0);
+        off_at = (int)q->steps;
+        printf("Release Bar: Low-pass let go at step %d, off at %d\n", rel_at, off_at);
+        CHECK(off_at > rel_at && (off_at - 1) % 16 == 0 && off_at - rel_at <= 17, "Release Bar: let go at %d, off at %d", rel_at, off_at);
+        /* High-pass held: the lows go, the highs' share up */
+        ne_set(G_PFXREL, NE_REL_16TH);
+        x1 = highs(740, &x0);
+        ne_perf(NE_PF_HIGHPASS, 1);
+        d = highs(740, &e);
+        printf("High-pass held two bars: the highs' share %.4f (%.4f before), energy %.0f (%.0f before)\n", (double)d, (double)x1,
+               (double)e, (double)x0);
+        CHECK(d > 3.0f * x1 && e < 0.3f * x0, "High-pass: highs %f (%f), energy %f (%f)", (double)d, (double)x1, (double)e, (double)x0);
+        ne_perf(NE_PF_HIGHPASS, 0);
+        /* Tape stop held: down to nothing in its half bar (as much as the ring holds), quiet after */
+        FRESH();
+        ne_perf(NE_PF_TAPE, 1);
+        render((int)(0.8f * NE_SR / 256.0f), 0);
+        pk = render(20, 0);
+        printf("Tape stop held 0.8 s: peak %.5f\n", (double)pk);
+        CHECK(PF(NE_PF_TAPE) && pk < 0.001f, "Tape stop: still %f", (double)pk);
+        ne_perf(NE_PF_TAPE, 0);
+        render((int)(2.0f * step / 256.0f) + 2, 0);
+        pk = render(40, 0);
+        CHECK(!PF(NE_PF_TAPE) && pk > 0.01f, "Tape stop let go: peak %f", (double)pk);
+        /* Reverse and Roll take turns: the last key wins */
+        ne_perf(NE_PF_REVERSE, 1);
+        render((int)(step / 256.0f) + 2, 0);
+        ne_perf(NE_PF_ROLL, 1);
+        render((int)(step / 256.0f) + 2, 0);
+        CHECK(PF(NE_PF_ROLL) && !PF(NE_PF_REVERSE), "Roll after Reverse: %x", (unsigned)ne_perf_on);
+        ne_perf(NE_PF_ROLL, 0);
+        ne_perf(NE_PF_REVERSE, 0);
+        render((int)(2.0f * step / 256.0f) + 2, 0);
+        CHECK(!ne_perf_on, "all let go: %x", (unsigned)ne_perf_on);
+        /* Gate: the second half of each sixteenth quiet */
+        for (k = 0; k < 2; k++) {
+            int quiet = 0, all = 0;
+            FRESH();
+            if (k)
+                ne_perf(NE_PF_GATE, 1);
+            render(8, 0);
+            for (j = 0; j < 160; j++) {
+                render(1, 0);
+                for (n = 0; n < 256; n += 64) {
+                    float m = 0.0f;
+                    for (i = n; i < n + 64; i++) {
+                        float y = (float)blk[2 * i] * (1.0f / 8388608.0f);
+                        m = y > m ? y : -y > m ? -y : m;
+                    }
+                    quiet += m < 0.003f;
+                    all++;
+                }
+            }
+            printf("Gate %s: %d of %d stretches quiet\n", k ? "held" : "off", quiet, all);
+            if (!k)
+                on_at = quiet;
+            else
+                CHECK(quiet > on_at + all / 4, "Gate: %d quiet of %d, %d without", quiet, all, on_at);
+        }
+        /* Echo: a beat thrown into the delay rings on after the sequencer stops */
+        for (k = 0; k < 2; k++) {
+            FRESH();
+            if (k)
+                ne_perf(NE_PF_ECHO, 1);
+            render((int)(4.0f * step / 256.0f), 0);
+            ne_perf(NE_PF_ECHO, 0);
+            render((int)(2.0f * step / 256.0f) + 2, 0);
+            ne_play(0);
+            render((int)(0.3f * NE_SR / 256.0f), 0);   /* (the drums' tails) */
+            pk = render((int)(0.3f * NE_SR / 256.0f), 0);
+            printf("Echo %s: %.4f heard 0.3-0.6 s after the stop\n", k ? "thrown" : "not", (double)pk);
+            if (!k)
+                x0 = pk;
+            else
+                CHECK(pk > 0.01f && pk > 2.0f * x0, "Echo: tail %f, %f without", (double)pk, (double)x0);
+        }
+        /* Crush on, then stopped: let go ends it at once; the 303 has its own key now */
+        ne_play(0);
+        ne_perf(NE_PF_CRUSH, 1);
+        render(2, 0);
+        CHECK(PF(NE_PF_CRUSH), "Crush stopped: not on");
+        ne_perf(NE_PF_CRUSH, 0);
+        render(1, 0);
+        CHECK(!PF(NE_PF_CRUSH), "Crush stopped, let go: still on");
+        render(200, 0);
+        ne_hit(NE_ACID, 112, 0);
+        pk = render(40, 0);
+        CHECK(pk > 0.01f, "the 303 played by hand: peak %f", (double)pk);
+        /* Chaos at full: it plays the bus effects too, in bars 4 and 8 */
+        ne_init();
+        ne_set(G_CHAOS, 100);
+        ne_play(1);
+        for (j = 0, k = 0; j < (int)(16.0f * 16.0f * step / 256.0f); j++) {
+            render(1, 0);
+            k |= ne_perf_on;
+        }
+        printf("16 bars at Chaos 100: effects heard %x\n", (unsigned)k);
+        CHECK((k & ~0x1F) != 0 && (k & 0x1F) != 0, "Chaos 100: effects %x", (unsigned)k);
+#undef PF
+#undef FRESH
     }
     /* saved and restored: the same */
     ne_snapshot(&a);

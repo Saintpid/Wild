@@ -103,7 +103,7 @@ static uint32_t project_size(uint32_t f)
 {
     uint32_t n = 8u + 2u * (uint32_t)PROJ_G_OF(f) + 2u * NE_TRACKS * (uint32_t)PROJ_T_OF(f) + sizeof proj.st;
     if (f >= 2u)
-        n += f >= 20u ? 16u : f >= 18u ? 20u : 32u;
+        n += f >= 23u ? 14u : f >= 20u ? 16u : f >= 18u ? 20u : 32u;   /* (preset, bank and the reserved bytes) */
     if (f >= 3u)
         n += sizeof proj.acid + 2u * (uint32_t)PROJ_A_OF(f);
     return n;
