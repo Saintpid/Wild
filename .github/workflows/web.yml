@@ -4,7 +4,7 @@
 # author, not by CI; anyone can build one from this source, see BUILDING.md).
 #
 #   pull request, push to main   the full test suite; the firmware package built and checked
-name: Test and build
+name: Build Wild 0.3.60 download
 
 on:
   pull_request:
@@ -87,7 +87,7 @@ jobs:
       - name: Build the firmware package
         run: |
           # (only built and checked here: n001se's firmware files are handed out by its author, not by CI)
-          python3 tools/build.py
+          python3 tools/build.py --release 0.3.60 --id 894
           ls -l build/*.fwsc
 
       - name: Build FoMni's package, to compare with
@@ -104,3 +104,11 @@ jobs:
       - name: Update-path and install tests against the package
         run: |
           sh tests/run_tests.sh
+
+      - name: Save verified firmware download
+        uses: actions/upload-artifact@v7
+        with:
+          name: Wild-0.3.60-FM-1_894
+          path: |
+            build/Wild-0.3.60.fwsc
+          if-no-files-found: error
