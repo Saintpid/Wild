@@ -1,4 +1,6 @@
-# Wild 0.3.60 - experimental FM-1 firmware
+# Wild 0.3.61 - experimental FM-1 firmware
+
+**0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
 
 **0.3.60: Effects at your fingertips.** With SEQ off (LIVE), white keys 1-5 play the five sounds (the four tracks and the 303) and white keys 6-16 are eleven effects on the whole mix, on while you hold the key: Repeat 1/16, Repeat 1/8, Roll 1/32, Reverse, Tape stop, Low-pass, High-pass, Gate, Crush, Echo and Wash. Let go and the effect ends on the next sixteenth, or the next eighth, quarter or bar (Controls page, KNOB 4: FX release). A key lights while its effect plays, also when Chaos plays it: Chaos now brings the new effects too, in bars 4 and 8. Inspired by PlayLoop FM.
 

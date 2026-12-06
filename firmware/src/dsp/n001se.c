@@ -834,7 +834,8 @@ NFM_HOT static inline float lim_gain(float a, float b)   /* the limiter's gain f
  * pause, a repeat. With swing its sixteenths and thirty-seconds come on the swung grid (long, short):
  * it repeats the sixteenth before the last, from its start, for each of them. */
 #define GX_LEN 16384u
-#define GX_FADE 96u                              /* frames: the edges of a slice, the way in and out */
+#define GX_FADE 96u                              /* frames: a repeat's round into the next, a reverse's ends */
+#define GX_XF 256u                               /* frames (5.8 ms): from the mix into a glitch and back out */
 enum { GX_REPEAT, GX_REVERSE, GX_TAPE, GX_RSTREAM };   /* (RSTREAM: a held Reverse, piece by piece, recording on) */
 #define GX_HELD 0x40000000u                      /* a held one's length, until its key's end is known */
 static int16_t gx_buf[GX_LEN][2] NE_POOL;
@@ -844,6 +845,12 @@ static uint8_t gx_pending, gx_on, gx_mode;
 static uint32_t gx_seg[4], gx_nseg, gx_si, gx_p, gx_back;  /* a repeat: its pieces' lengths, where it is, how far back it reads */
 static uint32_t gx_quiet;                        /* the step from which a glitch may come again */
 static uint8_t gx_hand, gx_all, gx_pf;           /* a key's (not Chaos's); on everything (the direct bus too); its NE_PF_ */
+static float gx_sd[2];                           /* a gap in the ring: the jump across it, eased away (below) */
+static uint32_t gx_sn;                           /* ...frames of it left */
+static int8_t gx_nf = -1;                        /* a key's next, set up as it starts (the one before plays out first) */
+static float gx_nlen;                            /* ...the sixteenth's length then */
+static uint32_t gx_nend;                         /* ...its length (GX_HELD: until its key's end is known) */
+static void perf_apply(int f, float step_len);
 volatile uint32_t ne_repeat_max;                 /* frames: the longest repeat (tests) */
 static float gx_rp, gx_dr;                       /* the tape: how far it has played, its slowing per frame */
 static uint32_t gx_rng = 0x676c6974u;
@@ -924,19 +931,31 @@ static void glitch_step(uint32_t step, float delay, float step_len)
     gx_pf = gx_mode == GX_REVERSE ? NE_PF_REVERSE : gx_mode == GX_TAPE ? NE_PF_TAPE :   /* (its key lights) */
             gx_nseg == 4u || gx_back < (uint32_t)(step_len * 0.75f) ? NE_PF_ROLL :
             gx_nseg == 1u && gx_back > (uint32_t)(step_len * 1.5f) ? NE_PF_REP8 : NE_PF_REP16;
-    if (sl < 4u * GX_FADE || sl > GX_LEN - 2u * GX_FADE || len < 4u * GX_FADE)
+    if (sl < 4u * GX_FADE || sl > GX_LEN - 2u * GX_FADE || len < 4u * GX_FADE || len < 2u * GX_XF)
         return;
     if (gx_mode == GX_REPEAT && len > ne_repeat_max)
         ne_repeat_max = len;
     gx_slice = sl;
     gx_len = len;
     gx_at = seq.now + (uint32_t)delay;
+    gx_nf = -1;
     gx_pending = 1;
 }
 NFM_HOT static inline void gx_put(float a, float b)
 {
     uint32_t i = gx_w++ & (GX_LEN - 1u);
     float x = a * 16384.0f, y = b * 16384.0f;
+    if (gx_sn) {                                 /* after a gap (a repeat or a reverse stopped it): from where
+                                                  * it stopped, so a later glitch reading across it hears no jump */
+        float k = (float)--gx_sn * (1.0f / GX_XF);
+        if (gx_sn == GX_XF - 1u) {
+            uint32_t j = (i - 1u) & (GX_LEN - 1u);
+            gx_sd[0] = (float)gx_buf[j][0] - x;
+            gx_sd[1] = (float)gx_buf[j][1] - y;
+        }
+        x += gx_sd[0] * k;
+        y += gx_sd[1] * k;
+    }
     gx_buf[i][0] = (int16_t)(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
     gx_buf[i][1] = (int16_t)(y > 32767.0f ? 32767.0f : y < -32768.0f ? -32768.0f : y);
 }
@@ -946,6 +965,10 @@ NFM_HOT static inline void glitch(float *a, float *b)
     uint32_t i;
     float w, x, y;
     if (gx_pending && (int32_t)(gx_clock - gx_at) >= 0) {
+        if (gx_nf >= 0) {                        /* a key's: its pieces now, the one before ended */
+            perf_apply(gx_nf, gx_nlen);
+            gx_nf = -1;
+        }
         gx_pending = 0;
         gx_on = 1;
         gx_t = 0;
@@ -972,38 +995,55 @@ NFM_HOT static inline void glitch(float *a, float *b)
         y = ((float)gx_buf[i][1] + ((float)gx_buf[j][1] - (float)gx_buf[i][1]) * f) * w;
         gx_rp += sp;
     } else if (gx_mode == GX_RSTREAM) {          /* each piece the one that just went by, backwards */
-        uint32_t p = gx_t % gx_slice, e = gx_slice - p;
+        uint32_t p = gx_t % gx_slice;
         if (!p)
             gx_start = gx_w;
         i = (gx_start - 1u - p) & (GX_LEN - 1u);
-        w = (p < GX_FADE ? (float)p / GX_FADE : e < GX_FADE ? (float)e / GX_FADE : 1.0f) * (1.0f / 16384.0f);
-        x = (float)gx_buf[i][0] * w;
-        y = (float)gx_buf[i][1] * w;
+        x = (float)gx_buf[i][0];
+        y = (float)gx_buf[i][1];
+        if (p < GX_FADE && gx_t >= gx_slice) {   /* out of the piece before (read on past its end), no gap */
+            uint32_t j = (gx_start - 2u * gx_slice - 1u - p) & (GX_LEN - 1u);
+            w = (float)p * (1.0f / GX_FADE);
+            x = (float)gx_buf[j][0] + (x - (float)gx_buf[j][0]) * w;
+            y = (float)gx_buf[j][1] + (y - (float)gx_buf[j][1]) * w;
+        }
+        x *= 1.0f / 16384.0f;
+        y *= 1.0f / 16384.0f;
         gx_put(*a, *b);
-    } else {
-        uint32_t p = gx_mode == GX_REVERSE ? gx_t % gx_slice : gx_p;
-        uint32_t e = (gx_mode == GX_REVERSE ? gx_slice : gx_seg[gx_si]) - p;
-        i = gx_mode == GX_REVERSE ? gx_start - 1u - gx_t : gx_start - gx_back + p;
-        if (gx_mode == GX_REPEAT && ++gx_p >= gx_seg[gx_si]) {   /* the next piece, from the start */
+    } else if (gx_mode == GX_REPEAT) {           /* round and round; a round's end runs into what came just
+                                                  * before its start, so the next round follows on, no gap */
+        uint32_t sg = gx_seg[gx_si], p = gx_p, base = gx_start - gx_back;
+        i = (base + p) & (GX_LEN - 1u);
+        x = (float)gx_buf[i][0];
+        y = (float)gx_buf[i][1];
+        if (p + GX_FADE > sg) {
+            uint32_t j = (base + p - sg) & (GX_LEN - 1u);
+            w = (float)(p + GX_FADE - sg) * (1.0f / GX_FADE);
+            x += ((float)gx_buf[j][0] - x) * w;
+            y += ((float)gx_buf[j][1] - y) * w;
+        }
+        x *= 1.0f / 16384.0f;
+        y *= 1.0f / 16384.0f;
+        if (++gx_p >= sg) {                      /* the next piece, from the start */
             gx_p = 0;
             gx_si = (gx_si + 1u) % gx_nseg;
         }
-        i &= GX_LEN - 1u;
-        w = p < GX_FADE ? (float)p / GX_FADE : e < GX_FADE ? (float)e / GX_FADE : 1.0f;
-        if (gx_mode == GX_REVERSE)               /* backwards: whole, faded only at its ends */
-            w = gx_t < GX_FADE ? (float)gx_t / GX_FADE : gx_len - gx_t < GX_FADE ? (float)(gx_len - gx_t) / GX_FADE : 1.0f;
-        else if (gx_t < GX_FADE || gx_len - gx_t < GX_FADE)
-            w = 1.0f;                            /* (the way in and out: the crossfade below) */
+    } else {                                     /* (Chaos's reverse) backwards: whole, faded only at its ends */
+        i = (gx_start - 1u - gx_t) & (GX_LEN - 1u);
+        w = gx_t < GX_FADE ? (float)gx_t / GX_FADE : gx_len - gx_t < GX_FADE ? (float)(gx_len - gx_t) / GX_FADE : 1.0f;
         x = (float)gx_buf[i][0] * (1.0f / 16384.0f) * w;
         y = (float)gx_buf[i][1] * (1.0f / 16384.0f) * w;
     }
     {   /* in and out: from the mix to the glitch and back */
-        float m = gx_t < GX_FADE ? (float)gx_t / GX_FADE : gx_len - gx_t < GX_FADE ? (float)(gx_len - gx_t) / GX_FADE : 1.0f;
+        float m = gx_t < GX_XF ? (float)gx_t / GX_XF : gx_len - gx_t < GX_XF ? (float)(gx_len - gx_t) / GX_XF : 1.0f;
         *a += (x - *a) * m;
         *b += (y - *b) * m;
     }
-    if (++gx_t >= gx_len)
+    if (++gx_t >= gx_len) {
         gx_on = 0;
+        if (gx_mode == GX_REPEAT || gx_mode == GX_REVERSE)
+            gx_sn = GX_XF;                       /* (it was not taking: a gap) */
+    }
 }
 
 /* PERFORM (ne_perf): the LIVE page's effect keys, and Chaos's picks of the bus effects.
@@ -1027,6 +1067,7 @@ static int8_t pf_ring = -1;                      /* the ring effect a key asks f
 static float pf_lp, pf_hp, pf_gd, pf_cm, pf_ds, pf_rs, pf_dk, pf_rk;   /* each one's amount, gliding */
 static float pf_ph = 2.0f, pf_dph, pf_g = 1.0f, pf_ca, pf_cb;           /* Gate's phase, its gain; Crush's held frame */
 static uint32_t pf_sync, pf_cn;                  /* Gate: the next step's frame; Crush's count */
+static float pf_in[2];                           /* the master filter's last input: Low-pass starts from it */
 static const char *const PF_NAME[NE_PFX] = {"REPEAT 1/16", "REPEAT 1/8", "ROLL 1/32", "REVERSE", "TAPE STOP",
                                             "LOW-PASS", "HIGH-PASS", "GATE", "CRUSH", "ECHO", "WASH"};
 const char *ne_perf_name(int f) { return (unsigned)f < NE_PFX ? PF_NAME[f] : ""; }
@@ -1065,8 +1106,8 @@ static void perf_key(int f, int on)
     }
     pf_rel |= b;
 }
-/* a key's ring effect from frame at: its pieces in the ring as long as it will hold */
-static void perf_ring(int f, uint32_t at, float step_len)
+/* a key's ring effect: its pieces in the ring as long as it will hold (as it starts: glitch()) */
+__attribute__((noinline)) static void perf_apply(int f, float step_len)
 {
     float k = f == NE_PF_ROLL ? 0.5f : f == NE_PF_REP8 ? 2.0f : 1.0f;
     if (f == NE_PF_REVERSE) {
@@ -1085,14 +1126,31 @@ static void perf_ring(int f, uint32_t at, float step_len)
     } else {
         while (k * step_len > (float)(GX_LEN - 2u * GX_FADE) && k > 0.5f)
             k *= 0.5f;
-        if (!gx_repeat(k, step_len))
-            return;
+        if (!gx_repeat(k, step_len)) {           /* (not in the ring: as good as gone) */
+            gx_back = gx_seg[0] = 4u * GX_FADE;
+            gx_nseg = 1u;
+            gx_si = gx_p = 0;
+        }
         gx_mode = GX_REPEAT;
     }
-    gx_hand = gx_all = 1;
+    gx_hand = gx_all = 1;                        /* (from the mix as it is: no jump) */
     gx_pf = (uint8_t)f;
-    gx_len = GX_HELD;
-    gx_on = 0;                                   /* (a glitch playing gives way) */
+    gx_len = gx_nend;
+}
+/* ...from frame at; one playing (a key's or Chaos's) fades out first, ending there (or as soon as its
+ * way out allows), and the new one fades in from the mix as it ends: never a jump */
+static void perf_ring(int f, uint32_t at, float step_len)
+{
+    if (gx_on) {
+        uint32_t len = at - gx_at, min = gx_t + GX_XF;
+        gx_len = len > min ? len : min;
+        at = gx_at + gx_len;
+    }
+    gx_nf = (int8_t)f;
+    gx_nlen = step_len;
+    gx_nend = GX_HELD;
+    gx_pf = (uint8_t)f;                          /* (its key lit from now) */
+    gx_hand = 1;
     gx_at = at;
     gx_pending = 1;
 }
@@ -1116,11 +1174,14 @@ static void perf_step(uint32_t step, float delay, float step_len)
                 if ((1u << f) & PF_RING) {
                     if (gx_hand && gx_pf == f && (gx_on || gx_pending)) {
                         uint32_t len, now;
-                        if (gx_at == at)         /* (it starts here: it ends on the next) */
+                        if ((int32_t)(at - gx_at) <= 0)   /* (it starts here or later: it ends on the next) */
                             continue;
                         len = at - gx_at;
-                        now = gx_on ? gx_t + 2u * GX_FADE : 2u * GX_FADE;
-                        gx_len = len > now ? len : now;
+                        now = gx_on ? gx_t + GX_XF : 2u * GX_XF;
+                        if (gx_pending && gx_nf >= 0)     /* (not started yet: when it does) */
+                            gx_nend = len > now ? len : now;
+                        else
+                            gx_len = len > now ? len : now;
                     }
                 } else {
                     pf_to[f] = at;
@@ -1184,8 +1245,11 @@ static void perf_follow(uint32_t now, uint32_t n)
         master_filter();
         if (pf_lp > 0.0f) {
             float hc = 20000.0f * exp2_(-6.3f * pf_lp), uc = 100.0f * exp2_(7.6438562f * pct(gpar[G_HICUT]));
-            if (!user_lp && was_lp <= 0.0f)       /* (it was not running: from rest) */
-                mf_s[0][0][0] = mf_s[0][0][1] = mf_s[0][1][0] = mf_s[0][1][1] = 0.0f;
+            if (!user_lp && was_lp <= 0.0f) {     /* (it was not running: as if it had, on what came last) */
+                mf_s[0][0][0] = mf_s[0][1][0] = 0.0f;
+                mf_s[0][0][1] = pf_in[0];
+                mf_s[0][1][1] = pf_in[1];
+            }
             mf_on[0] = 1;
             mf_g[0] = tan_pi((hc < uc ? hc : uc) / NE_SR);
         }
@@ -1219,7 +1283,7 @@ NFM_HOT static inline void perf_bus(float *a, float *b, uint32_t now)
         pf_ph += pf_dph;
         if (!seq.playing && pf_ph >= 1.0f)
             pf_ph -= 1.0f;
-        pf_g += (tg - pf_g) * 0.03f;
+        pf_g += (tg - pf_g) * 0.008f;            /* (~3 ms each way: no click on a bass) */
         tg = 1.0f - pf_gd * (1.0f - pf_g);
         *a *= tg;
         *b *= tg;
@@ -1598,6 +1662,7 @@ void ne_init(void)
     gx_on = gx_pending = mx_on = 0;              /* no glitch or Mutate's quarter from before (tests) */
     gx_quiet = gx_w = 0;
     gx_hand = gx_all = 0;
+    gx_nf = -1;
     nfm_zero(gx_buf, sizeof gx_buf);
     pf_held = pf_rel = pf_open = 0;              /* no effect from before (tests) */
     pf_ring = -1;
@@ -2043,6 +2108,8 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             perf_bus(&a, &b, gx_clock - 1u);
             a += ea;
             b += eb;
+            pf_in[0] = a;
+            pf_in[1] = b;
             if (mf_on[0] | mf_on[1]) {           /* the master filter on both */
                 if (mf_on[0]) {
                     a = svf(a, 0, mf_s[0][0], 0);

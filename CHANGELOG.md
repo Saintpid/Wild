@@ -5,6 +5,19 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.61
+
+Firmware identity FM-1_895. No clicks when the effects change.
+
+- Going from one effect key to another no longer cuts: the effect playing fades out and the new one
+  fades in, about 6 ms each, on the beat as before. Letting go fades back to the music the same way.
+- A Repeat or Roll going round no longer dips to silence at each round (that was a faint tick at every
+  repeat, Chaos's too): the end of each round now runs into the start of the next.
+- Reverse runs from one backwards piece into the next without a gap.
+- A glitch that played a part of the music where an earlier repeat had paused the recording could jump
+  there; that place is now smoothed over.
+- Low-pass starting from nothing no longer pops; Gate opens and closes a little softer (about 3 ms).
+
 ## 0.3.60
 
 Firmware identity FM-1_894. Effects you play with the keys.

@@ -1055,6 +1055,50 @@ int main(int argc, char **argv)
         ne_hit(NE_ACID, 112, 0);
         pk = render(40, 0);
         CHECK(pk > 0.01f, "the 303 played by hand: peak %f", (double)pk);
+        /* switching effects on a smooth sound (the 303 alone, its filter low): no clicks. The largest
+         * second difference of the output, with the keys pressed one after another, held, let go */
+        for (k = 0; k < 2; k++) {
+            static const int8_t ORDER[12] = {NE_PF_REP16, NE_PF_REVERSE, NE_PF_TAPE, NE_PF_ROLL, NE_PF_REP8, NE_PF_REVERSE,
+                                             NE_PF_LOWPASS, NE_PF_TAPE, NE_PF_GATE, NE_PF_REP8, NE_PF_HIGHPASS, NE_PF_ROLL};
+            float y1 = 0.0f, y2 = 0.0f, worst = 0.0f;
+            int m, nb = 0;
+            ne_init();
+            ne_set(G_SWING, 0);
+            ne_set(G_GLUE, 0);
+            ne_set(G_CHAOS, 0);
+            ne_set(G_REVERB, 0);
+            ne_set(G_DELAY, 0);
+            for (t = 0; t < NE_TRACKS; t++)
+                ne_tset(t, T_MUTE, 1);
+            ne_aset(A_CUTOFF, 15);
+            ne_aset(A_RESO, 0);
+            ne_aset(A_ENVMOD, 0);
+            ne_aset(A_ACCENT, 0);
+            ne_play(1);
+            render(200, 0);
+            for (m = 0; m < 12; m++)
+                for (j = 0; j < 50; j++) {
+                    if (k && j == 0)
+                        ne_perf(ORDER[m], 1);
+                    if (k && j == 37 && m % 3 == 2)
+                        for (n = 0; n < m; n++)
+                            ne_perf(ORDER[n], 0);
+                    render(1, 0);
+                    for (i = 0; i < 256; i++, nb++) {
+                        float y = (float)blk[2 * i] * (1.0f / 8388608.0f), dd = y - 2.0f * y1 + y2;
+                        dd = dd < 0.0f ? -dd : dd;
+                        if (nb > 1 && dd > worst)
+                            worst = dd;
+                        y2 = y1;
+                        y1 = y;
+                    }
+                }
+            printf("the 303 alone, %s: the largest second difference %.5f\n", k ? "effects switched" : "no effects", (double)worst);
+            if (!k)
+                x0 = worst;
+            else
+                CHECK(worst < 0.006f, "switching effects: second difference %f (%f without)", (double)worst, (double)x0);
+        }
         /* Chaos at full: it plays the bus effects too, in bars 4 and 8 */
         ne_init();
         ne_set(G_CHAOS, 100);
