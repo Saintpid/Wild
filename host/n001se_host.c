@@ -24,7 +24,7 @@
  *                                 stepN velN noteN (step N of the selected track) hits velmin len mute
  *                                 voices phrase ext bpm gparN tparN (the selected track's) kindT
  *                                 dimkeys litkeys faintkeys (bits) dropped peak_db_max peak_db_min
- *                                 the acid line: alen anotes alast aflagsN anoteN aparN alevel; glitches;
+ *                                 the acid line: alen anotes alast aflagsN anoteN aparN alevel; glitches; perf;
  *                                 patkeepN patmovedN (N 5: the acid line); bank banks bankdirty parts partofN
  *                                 songs listfree listlen copyfrom;
  *                                 rec lanes lanebarsN autodirty)
@@ -544,6 +544,8 @@ static int expect(const char *what, const char *val)
         got = (int)ne_limited;
     else if (!strcmp(what, "glitches"))
         got = (int)ne_glitches;
+    else if (!strcmp(what, "perf"))              /* the effects playing (NE_PF_* bits) */
+        got = (int)ne_perf_on;
     else if (!strcmp(what, "repeat_max"))        /* the longest beat repeat, in sixteenths x 100 */
         got = (int)(ne_repeat_max * 100u / (uint32_t)(NE_SR * 15.0f / (float)proj.g[G_TEMPO]));
     else if (!strcmp(what, "mutates"))           /* Mutate's quarters */

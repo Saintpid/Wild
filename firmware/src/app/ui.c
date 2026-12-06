@@ -8,7 +8,10 @@
  *                  off (the acid line's: a note with an accent, plain, off); not if a knob turned meanwhile: held, KNOB 1 is the hit's velocity,
  *                  KNOB 2 its note. A track in triplets (the Rhythm page, HOME again: Grid): keys 1-12 its
  *                  12 steps, three to a beat; 13-16 none.
- *   LIVE mode      the white keys play the sounds: four keys a sound, each a step up the scale
+ *   LIVE mode      white 1-5 play the sounds (tracks 1-4, the 303); white 6-16 the effects on the whole
+ *                  mix while held: Repeat 1/16, Repeat 1/8, Roll 1/32, Reverse, Tape stop, Low-pass,
+ *                  High-pass, Gate, Crush, Echo, Wash (lit while on, Chaos's too); let go, it ends on the
+ *                  next 1/16 (the Controls page, KNOB 4: or 1/8, 1/4, the bar)
  *   black 1 / 2    the bar shown (and edited): one down / up, and it stays; both: follow the playhead
  *   black 3        the Master page (hi cut, lo cut, resonance, glue); again: back
  *   black 4        the preset list to load: a slot (SELECT, OCT-/+, PRESETS, a white key), black 4 again
@@ -83,7 +86,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO},
     {G_ACIDWAVES, K_NONE, K_NONE, K_NONE},           /* (G_SELMODE: kept in projects, unused since the banks) */
     {KT | T_RLEVEL, KT | T_RTAIL, KT | T_RCOLOR, KT | T_RDRIVE},
-    {G_SKNOB, G_AKNOB, G_PKNOB, K_NONE},
+    {G_SKNOB, G_AKNOB, G_PKNOB, G_PFXREL},           /* (FX release: when a let-go LIVE effect key ends) */
     {KT | T_RDUCK, KT | T_RWIDTH, KT | T_RMOTION, KT | T_RSEED},
     {KT | T_RMUTE, K_NONE, K_NONE, K_NONE},
     {G_SYNC, G_SWITCH, K_NONE, K_NONE},              /* EDIT again: how the banks change (for every bank) */
@@ -98,7 +101,7 @@ static const uint8_t BLACK_K[NBLACK] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 enum { BK_BARDN, BK_BARUP, BK_UNDO, BK_REDO, BK_MUTE1, BK_MUTE5 = BK_MUTE1 + 4, BK_PATTERN, BK_SOUND };
 enum { L_NONE, L_SAVE, L_LOAD };       /* the preset list open */
 enum { LA_NONE, LA_DELETE, LA_ERASE }; /* ...what it asks */
-static const int8_t LIVE_NOTE[4] = {0, 3, 7, 10};   /* LIVE: the four keys of a sound, up its scale */
+#define LIVE_SOUNDS 5                  /* LIVE: white 1-5 the sounds, from white 6 the effects (NE_PF_*) */
 
 /* colours: near black, grey ink, one colour per track; red is only the phrase's last bar */
 #define K_BG RGB(16, 16, 18)
@@ -157,6 +160,7 @@ static struct {
     uint8_t vis[PLAT_PRESETS], nvis;   /* ...the slots on the list (a song's parts are not), how many */
     uint8_t nfree;                     /* ...and the free ones (room for songs and their parts) */
     float meter[UI_TRACKS];
+    uint16_t perf_held;                /* LIVE: the effect keys down (NE_PF_* bits) */
     int8_t batt;                       /* the battery's % in the header (batt_shown), -1 none, 101 USB power */
 } ui;
 
@@ -427,7 +431,7 @@ _Static_assert(sizeof(undo_entry) + sizeof(project_t) + sizeof proj_auto + 3u <=
                "one full bank operation must fit undo");
 /* the values SEL's scenes and the banks never change: the tempo, the level, the Setup and Scene pages' */
 static const uint8_t SEL_KEEP[] = {G_TEMPO, G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                   G_SYNC, G_SWITCH};
+                                   G_SYNC, G_SWITCH, G_PFXREL};
 static int sel_kept(int g)
 {
     uint32_t i;
@@ -625,7 +629,15 @@ static void white_down(int w)
         return;
     }
     if (ui.live) {
-        ne_hit(w >> 2, 112, LIVE_NOTE[w & 3]);
+        if (w < LIVE_SOUNDS) {
+            ne_hit(w < NE_TRACKS ? w : NE_ACID, 112, 0);
+        } else if (w - LIVE_SOUNDS < NE_PFX) {
+            char b[16] = "ENDS ON ";               /* (when let go) */
+            ne_param_text(G_PFXREL, proj.g[G_PFXREL], b + 8);
+            ne_perf(w - LIVE_SOUNDS, 1);
+            ui.perf_held |= (uint16_t)(1u << (w - LIVE_SOUNDS));
+            say(ne_perf_name(w - LIVE_SOUNDS), b);
+        }
         return;
     }
     if (w >= tbar(t)) {
@@ -661,9 +673,20 @@ static void white_down(int w)
     }
 }
 
+/* LIVE: the effect keys let go (all: leaving LIVE) */
+static void perf_up(uint16_t m)
+{
+    int f;
+    for (f = 0; f < NE_PFX; f++)
+        if ((ui.perf_held & m) >> f & 1u)
+            ne_perf(f, 0);
+    ui.perf_held &= (uint16_t)~m;
+}
 static void white_up(int w)
 {
     int t = ui.track;
+    if (w >= LIVE_SOUNDS && w - LIVE_SOUNDS < NE_PFX)
+        perf_up((uint16_t)(1u << (w - LIVE_SOUNDS)));   /* (whatever the mode now: a held one ends) */
     if (ui.live || ui.list || ui.held_step < 0 || ui.held_step % tbar(t) != w)
         return;
     if (ui.held_was_on && !ui.held_edited) {       /* a strength down: strong, soft, off (acid: accent, plain, off) */
@@ -1489,6 +1512,7 @@ static void button(int b)
     case B_SEQ:
         ui.live = !ui.live;
         ui.held_step = -1;
+        perf_up(0xFFFFu);
         say("MODE", ui.live ? "LIVE" : "SEQ");
         break;
     case B_OCTDN: select_track(ui.track - 1); break;
@@ -1843,7 +1867,7 @@ static int auto_ok(int k)
 {
     static const uint8_t NOT_T[] = {T_BARS, T_RANDLEN, T_KIND, T_GRID, T_HITLESS, T_HITFILL, T_RSEED}, NOT_A[] = {A_BARS, A_GRID, A_NOTES},
                          NOT_G[] = {G_TEMPO, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                           G_SYNC, G_SWITCH};
+                                           G_SYNC, G_SWITCH, G_PFXREL};
     const uint8_t *no = k & KT ? NOT_T : k & KA ? NOT_A : NOT_G;
     uint32_t n = k & KT ? sizeof NOT_T : k & KA ? sizeof NOT_A : sizeof NOT_G, i;
     for (i = 0; i < n; i++)
@@ -2653,9 +2677,12 @@ static void leds(void)
                 d |= 1u << WHITE_K[i];
         d |= 1u << WHITE_K[BANK_CHANCE];
     } else if (ui.live) {
-        for (i = 0; i < NWHITE; i++)
-            if (ui.meter[i >> 2] > 0.15f)
+        for (i = 0; i < LIVE_SOUNDS; i++)            /* the sounds: dim as they play */
+            if (ui.meter[i] > 0.15f)
                 d |= 1u << WHITE_K[i];
+        for (i = 0; i < NE_PFX; i++)                 /* the effects: lit while on (Chaos's too) */
+            if (ne_perf_on >> i & 1u)
+                k |= 1u << WHITE_K[LIVE_SOUNDS + i];
     } else {
         for (i = 0; i < NWHITE && (int)i < tbar(t); i++) {   /* (triplets: keys 13-16 dark) */
             int s = sb * tbar(t) + (int)i, on = step_on(t, s);

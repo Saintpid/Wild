@@ -1,0 +1,73 @@
+# LIVE (SEQ off): white 1-5 play the sounds (the four tracks, the 303), white 6-16 the effects on the
+# whole mix while held, lit while on; let go, one ends on the next sixteenth, or (the Controls page,
+# KNOB 4) the next eighth, quarter or bar
+wait 200
+tap PLAY
+wait 400
+tap SEQ
+expect live 1
+# white 6: Repeat 1/16, from the next sixteenth; its key lit
+key w5 down
+wait 200
+expect perf 1
+expect litkeys >511
+shot perform-repeat.png
+key w5 up
+wait 200
+expect perf 0
+# white 10: Tape stop, held; then white 6 takes the ring over (the last key wins)
+key w9 down
+wait 300
+expect perf 16
+key w5 down
+wait 200
+expect perf 1
+key w5 up
+key w9 up
+wait 200
+expect perf 0
+# Release: the bar. White 11, Low-pass: still on after the key, off by the bar's end
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 17
+spin K4 3
+expect gpar34 3
+shot perform-release.png
+expect live 1
+key w10 down
+wait 300
+key w10 up
+wait 100
+expect perf 32
+wait 2400
+expect perf 0
+# leaving LIVE lets a held effect go: Gate (white 13)
+key w12 down
+wait 200
+expect perf 128
+tap SEQ
+expect live 0
+wait 2400
+expect perf 0
+key w12 up
+# stopped: a key's effect ends with its key; white 5 plays the 303
+tap PLAY
+tap SEQ
+expect live 1
+key w13 down
+wait 100
+expect perf 256
+key w13 up
+wait 50
+expect perf 0
+wait 2000
+peakreset
+tapkey w4
+wait 300
+expect peak_db_max >-40
+expect dropped 0

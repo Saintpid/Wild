@@ -1,4 +1,8 @@
-# Wild 0.3.59 - experimental FM-1 firmware
+# Wild 0.3.61 - experimental FM-1 firmware
+
+**0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
+
+**0.3.60: Effects at your fingertips.** With SEQ off (LIVE), white keys 1-5 play the five sounds (the four tracks and the 303) and white keys 6-16 are eleven effects on the whole mix, on while you hold the key: Repeat 1/16, Repeat 1/8, Roll 1/32, Reverse, Tape stop, Low-pass, High-pass, Gate, Crush, Echo and Wash. Let go and the effect ends on the next sixteenth, or the next eighth, quarter or bar (Controls page, KNOB 4: FX release). A key lights while its effect plays, also when Chaos plays it: Chaos now brings the new effects too, in bars 4 and 8. Inspired by PlayLoop FM.
 
 **0.3.59: Played from an AKAI Force (or any MIDI clock).** On the clock Wild now stays in phase with the ticks, not just their tempo, so it no longer drifts away over a long set. Song Position and Continue start where the Force is. Notes C0-E0 mute tracks 1-5 (CC 80-84 too) and notes C-1 to G-1 switch banks 1-8. MIDI Time Code is not needed: the clock carries both the tempo and the place.
 
@@ -242,12 +246,14 @@ command.
 
 | Control | Does |
 | --- | --- |
-| **White keys** | The 16 steps of the bar shown (a track in triplets: keys 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12, three to a beat). A press: empty ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ strong ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ soft ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off (303: accent ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ plain ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off). Lit: strong bright, soft dim, an empty quarter faint. Hold a step and turn for velocity and pitch (acid: note, accent, slide). In LIVE mode they play the sounds |
+| **White keys** | The 16 steps of the bar shown (a track in triplets: keys 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12, three to a beat). A press: empty ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ strong ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ soft ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off (303: accent ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ plain ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off). Lit: strong bright, soft dim, an empty quarter faint. Hold a step and turn for velocity and pitch (acid: note, accent, slide). In LIVE mode (SEQ off): see below |
 | **Black 1 / 2** | Previous / next bar (both: follow the playback) |
 | **Black 3 / 4** | Undo / redo, 7 steps, 2 with automation (within the bank) |
 | **Black 5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ9** | Mute tracks 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5 |
 | **Black 10 / 11** | New pattern / new sound on the selected track. With GLO held: on all tracks |
 | **PLAY / SEQ** | Start/stop / switch SEQ and LIVE |
+| **LIVE: white 1-5** | Play the sounds: tracks 1-4 and the 303 (its root, with an accent) |
+| **LIVE: white 6-16** | Effects on the whole mix while held, lit while on: 6 Repeat 1/16, 7 Repeat 1/8, 8 Roll 1/32, 9 Reverse, 10 Tape stop, 11 Low-pass, 12 High-pass, 13 Gate, 14 Crush, 15 Echo (all into the delay, its tail rings on), 16 Wash (the same into the reverb). Repeat, Roll and Reverse start on the next sixteenth, the rest at once; one ring effect at a time (Repeat, Roll, Reverse, Tape stop: the last key wins), the others together. Let go: it ends on the next 1/16, or 1/8, 1/4, the bar (Controls page, GLOBAL, KNOB 4: FX release). The glitch memory holds 0.37 s, so Repeat is an eighth at most and Reverse plays the music backwards an eighth or a sixteenth at a time |
 | **REC** | Automation: the knobs you turn while it plays are recorded (REC lit, its dot blinking in the header) until REC again; then they loop over 1, 2, 4 or 8 bars, in step with the phrase. A knob with automation has a red dot. Turned by hand it follows you, and the automation takes it back a second after. REC held + a knob: that knob's automation erased. A new pattern on a track erases that track's automation. GLO + REC: the selected track's automation erased |
 | **GLO + HOME** | Clear all: asks, GLO + HOME again says yes. Every bank empty, all automation gone, bank 1 empty (no hits or notes, 1 bar Fixed, nothing by chance); saved songs kept |
 | **SAVE / ARP** | Save / load a song, all its banks (64 slots). On the list: SEL copies the song (SEL again on a free slot), HOME deletes it (HOME again: yes), GLO + HOME erases all songs (GLO + HOME again: yes); any other button cancels that |

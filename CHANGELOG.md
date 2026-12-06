@@ -5,6 +5,47 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.61
+
+Firmware identity FM-1_895. No clicks when the effects change.
+
+- Going from one effect key to another no longer cuts: the effect playing fades out and the new one
+  fades in, about 6 ms each, on the beat as before. Letting go fades back to the music the same way.
+- A Repeat or Roll going round no longer dips to silence at each round (that was a faint tick at every
+  repeat, Chaos's too): the end of each round now runs into the start of the next.
+- Reverse runs from one backwards piece into the next without a gap.
+- A glitch that played a part of the music where an earlier repeat had paused the recording could jump
+  there; that place is now smoothed over.
+- Low-pass starting from nothing no longer pops; Gate opens and closes a little softer (about 3 ms).
+
+## 0.3.60
+
+Firmware identity FM-1_894. Effects you play with the keys.
+
+- LIVE (SEQ off) is laid out anew. White keys 1 to 5 play the five sounds, one key each: tracks 1 to 4
+  and the 303 (its root note, with an accent). Before, each drum sound took four keys and the 303 had none.
+- White keys 6 to 16 are eleven effects on the whole mix. Hold a key and its effect plays; let go and it
+  ends on the next sixteenth:
+  6 Repeat 1/16, 7 Repeat 1/8, 8 Roll 1/32 (the last bit again and again), 9 Reverse (the music
+  backwards, a piece at a time), 10 Tape stop (slows down to nothing and stays quiet until you let go),
+  11 Low-pass (the sound closes in over a beat), 12 High-pass (the bass goes), 13 Gate (every sixteenth
+  chopped in half), 14 Crush (lo-fi), 15 Echo (everything thrown into the delay; its tail rings on after
+  you let go), 16 Wash (the same into a long reverb).
+- FX release, on the Controls page (GLOBAL, KNOB 4): when a let-go effect ends. 1/16 (the default), 1/8,
+  1/4 or Bar. With Bar you can tap a key and the effect plays to the end of the bar. Stopped, an effect
+  ends when you let go.
+- Repeat, Roll and Reverse start on the next sixteenth so they stay in time; the others start at once.
+  Only one of Repeat, Roll, Reverse and Tape stop plays at a time: the last key pressed wins. The other
+  effects can be stacked.
+- An effect key lights while its effect plays. That includes the ones Chaos plays: Chaos now also brings
+  Low-pass, High-pass, Gate, Crush, Echo and Wash in bars 4 and 8, from the third or fourth beat to the
+  end of the bar. Tracks with Drift at Bypass stay out of Chaos's effects, but not out of the keys'.
+- The glitches' memory holds 0.37 s of sound, and there is no more room in the FM-1. So a Repeat is an
+  eighth at most, and Reverse plays the music backwards an eighth at a time at fast tempos and a
+  sixteenth at a time at usual ones. Tape stop takes half a bar, or 0.7 s when that is longer.
+- Effects are not recorded with REC and not reachable over MIDI yet.
+- Inspired by PlayLoop FM (PerplexOn/playloop-fm, GPL-3), whose punch-in effects work the same way.
+
 ## 0.3.59
 
 Firmware identity FM-1_893. Ready to be played from an AKAI Force (or any MIDI clock).
