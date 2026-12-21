@@ -5,7 +5,7 @@
  * starts, rests closing the gate, the last step into the first, accent on the VCA and the cutoff and
  * its sweep building up (weak on a slid note), a soft attack against an accent's sharp one, Env Mod
  * lowering the sweep's start, the square made from the saw, the drive, the square and the resonance
- * without aliasing (oversampled),
+ * without aliasing (oversampled), no whistle with every knob up,
  * the filter's slope and its stability, the saw's bow, the filter swept every sample, the drift, and
  * the generator by Chaos: by the rules at 0, by chance at 1, and in between step by step; the major
  * scale; Deviance: nothing at 0, the knobs following the drums' intensity, quick turns, no jumps, a rest
@@ -396,23 +396,27 @@ static void test_analogue(void)
  * the way between the harmonics, and what a control rate (every 8 samples, 50 5/12 periods) makes, 5/12
  * of the way. Of what it makes under 10 kHz over 18 periods (Hann window), the share (dB) between the
  * harmonics. */
-static float between_harmonics(int wave, float cut, float drive)
+static float between(int wave, float cut, float drive, float reso, float env)
 {
     static float w[7260];
     float f = SR / 403.33333f, all = 0.0f, off = 0.0f;
-    fresh(0.6f);                                      /* (on Open303's curve the 0.85 it was) */
+    fresh(reso);
     ac.wave = (uint8_t)wave;
     ac.tune = 12.0f * log2f(f / 65.406f);
     ac.p[NACID_P_CUTOFF] = cut;
-    ac.p[NACID_P_ENVMOD] = 0.0f;
+    ac.p[NACID_P_ENVMOD] = env > 0.0f ? 1.0f : 0.0f;
     ac.p[NACID_P_DECAY] = 0.0f;
     ac.wander = 0.0f;                                 /* (the drift's cents smear the harmonics too) */
     ac.step_len = 4.0f * SR;
     nacid_route(&ac, 0, drive, 0.0f, 0.0f);
     nacid_hit(&ac, 0, 0);
-    for (int i = 0; i < 80000; ++i) tick();          /* (the envelope gone: Open303's sweeps at Env Mod 0 too) */
+    for (int i = 0; i < 80000; ++i) {                /* (the envelope gone: Open303's sweeps at Env Mod 0 too) */
+        if (env > 0.0f) ac.env = ac.env_rc = env;    /* (or held, to hold the cutoff up there) */
+        tick();
+    }
     for (int i = 0; i < 7260; ++i) {
         ac.amp = 1.0f;                               /* (the VCA held: its 1.2 s decay smears the harmonics) */
+        if (env > 0.0f) ac.env = ac.env_rc = env;
         w[i] = tick().out * (0.5f - 0.5f * cosf(6.2831853f * (float)i / 7260.0f));
     }
     for (int k = 1; k < 1647; ++k) {
@@ -427,6 +431,10 @@ static float between_harmonics(int wave, float cut, float drive)
         if (k % 18 > 3 && k % 18 < 15) off += e;
     }
     return 10.0f * log10f(off / all + 1e-20f);
+}
+static float between_harmonics(int wave, float cut, float drive)
+{
+    return between(wave, cut, drive, 0.6f, 0.0f);      /* (on Open303's curve the 0.85 it was) */
 }
 
 /* the drive warms without grit: nothing between the harmonics that the note had not without it (its
@@ -449,6 +457,19 @@ static void test_clean(void)
     float sq = between_harmonics(NACID_SQUARE, 1.0f, 0.0f);
     CHECK(sq < -49.0f, "square: %.1f dB between the harmonics", (double)sq);
     printf("square, open: %.1f dB between the harmonics\n", (double)sq);
+}
+
+/* the knobs all up (the cutoff, the resonance, Env Mod, its envelope held at the top: 4.4 kHz to the
+ * 20 kHz it stops at): the diodes' knee widens past 5 kHz, so the ladder at 2x does not break into a
+ * whistle that folds back between the harmonics (before: -9 dB, about as loud as the note) */
+static void test_whistle(void)
+{
+    static const float envs[5] = { 0.5f, 0.6f, 0.7f, 0.8f, 1.0f };
+    for (int i = 0; i < 5; ++i) {
+        float sw = between(NACID_SAW, 1.0f, 0.0f, 1.0f, envs[i]), kn = ac.knee;
+        CHECK(sw < -42.0f, "all up, envelope %.2f: %.1f dB between the harmonics", (double)envs[i], (double)sw);
+        printf("all up, envelope %.2f (knee %.1f): %.1f dB between the harmonics\n", (double)envs[i], (double)kn, (double)sw);
+    }
 }
 
 /* 10: the filter: a sine through it at a fixed cutoff (no envelope), its level against the VCA */
@@ -981,6 +1002,7 @@ int main(void)
     test_envmod();
     test_square();
     test_clean();
+    test_whistle();
     test_analogue();
     test_filter();
     test_generator();

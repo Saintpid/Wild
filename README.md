@@ -1,6 +1,8 @@
-# Wild 0.3.62 - experimental FM-1 firmware
+# Wild 0.3.63 - experimental FM-1 firmware
 
-**0.3.62: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno (a bright wash with a ping; now and then a ride bell or a crash). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
+**0.3.63: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno (a bright wash with a ping; now and then a ride bell or a crash). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
+
+**0.3.62: No whistle from a 303 with every knob up.** With Cutoff, Resonance, Env Mod and Accent all high, the filter could break into a whistle around 11 kHz that sounded like aliasing; the diodes in the filter now bend less when it opens that far. Below that (most of the knobs' range) the 303 sounds exactly as before, and it takes no more Audio Load.
 
 **0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
 
