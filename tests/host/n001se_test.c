@@ -10,6 +10,25 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 static int32_t blk[2 * 256];
+static float render(int blocks, FILE *wav);
+/* the highs' share of the left channel over blocks: first differences' energy to the energy */
+static float highs(int blocks, float *energy)
+{
+    float d = 0.0f, e = 0.0f, x0 = 0.0f;
+    int b, i;
+    for (b = 0; b < blocks; b++) {
+        render(1, 0);
+        for (i = 0; i < 256; i++) {
+            float y = (float)blk[2 * i] * (1.0f / 8388608.0f);
+            if (b || i)
+                d += (y - x0) * (y - x0);
+            e += y * y;
+            x0 = y;
+        }
+    }
+    *energy = e;
+    return d / (e + 1e-9f);
+}
 
 static float render(int blocks, FILE *wav)
 {
@@ -42,8 +61,8 @@ int main(int argc, char **argv)
     static ne_state_t a, b;
     ne_init();
     /* every kind, many times: a sound that blows up or stays silent fails (Gen: below) */
-    for (k = 0; k < NFM_KIND_GEN; k++)
-        for (i = 0; i < 20; i++) {
+    for (k = 0; k < NFM_KINDS; k++)
+        for (i = 0; i < 20 && k != NFM_KIND_GEN; i++) {
             ne_new_sound(0, k);
             ne_hit(0, 127, 0);
             pk = render(40, 0);
@@ -72,6 +91,115 @@ int main(int argc, char **argv)
             bursts_ok += ups >= 3 && ups <= 4;
         }
         CHECK(bursts_ok == 20, "clap: %d of 20 draws with 3-4 bursts", bursts_ok);
+    }
+    /* a ride: bright (its first differences' energy a large share: a 3 kHz sine's 0.18, a hat's 1 and
+     * up), long (still there half a second on, where a hat is gone) and darker as it rings (the highs
+     * die first, as in real ones: less of them at 0.45 s than in its first 0.3); every draw. A wind:
+     * its breath at once (its first 1.5 ms well up: only the tone swells in, over its attack) */
+    {
+        static nfm_engine we;
+        static float wl[64], wr[64];
+        int d, bright_ok = 0, long_ok = 0, dark_ok = 0;
+        float breath = 0.0f;
+        nfm_init(&we, NE_SR, 11u);
+        for (d = 0; d < 20; d++) {
+            int j, i;
+            float e0 = 0.0f, dd = 0.0f, e1 = 0.0f, x0 = 0.0f, late = 0.0f, dl = 0.0f, mx = 0.0f;
+            nfm_randomize(&we, 0, NFM_KIND_RIDE);
+            nfm_trigger(&we, 0, 1.0f, 0.0f);
+            for (j = 0; j < (int)(0.5f * NE_SR) / 64; j++) {
+                nfm_render(&we, wl, wr, 64);
+                for (i = 0; i < 64; i++) {
+                    float y = wl[i] + wr[i];
+                    if (j < (int)(0.05f * NE_SR) / 64) e0 += y * y;
+                    else if (j < (int)(0.3f * NE_SR) / 64) { dd += (y - x0) * (y - x0); e1 += y * y; }
+                    else if (j >= (int)(0.45f * NE_SR) / 64) { dl += (y - x0) * (y - x0); late += y * y; }
+                    x0 = y;
+                }
+            }
+            bright_ok += dd > e1 * 0.12f;
+            dark_ok += dl / (late + 1e-30f) < dd / e1;
+            long_ok += late > e0 * 1e-4f;
+            nfm_stop_all(&we);
+            for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
+            nfm_randomize(&we, 0, NFM_KIND_WIND);
+            nfm_trigger(&we, 0, 1.0f, 0.0f);
+            e0 = 0.0f;
+            for (j = 0; j < (int)(0.1f * NE_SR) / 64; j++) {
+                float e = 0.0f;
+                nfm_render(&we, wl, wr, 64);
+                for (i = 0; i < 64; i++) e += (wl[i] + wr[i]) * (wl[i] + wr[i]);
+                if (j == 0) e0 = e;
+                if (e > mx) mx = e;
+            }
+            breath += e0 / mx * (1.0f / 20.0f);
+            nfm_stop_all(&we);
+            for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
+        }
+        CHECK(bright_ok == 20, "ride: %d of 20 draws bright", bright_ok);
+        CHECK(long_ok == 20, "ride: %d of 20 draws still ringing at 0.45 s", long_ok);
+        CHECK(dark_ok >= 18, "ride: %d of 20 draws darker as they ring", dark_ok);   /* (not closing: 8) */
+        CHECK(breath > 0.025f, "wind: the breath at once: its first 1.5 ms %.3f of its loudest", (double)breath);   /* (swelling in with the tone: 0.005) */
+    }
+    /* Attack (T_ATTACK): a hat at ~40 ms swells in (its first 3 ms a small share of its own) and still
+     * comes up near its own loudest (nothing decays while it swells); 0 is the sound's own again */
+    {
+        static nfm_engine ae;
+        static float al[64], ar[64];
+        int d, soft_ok = 0, full_ok = 0, own_ok = 0;
+        char txt[16];
+        nfm_init(&ae, NE_SR, 21u);
+        nfm_set_macro(&ae, 0, NFM_DEVIANCE, 0.0f);
+        for (d = 0; d < 20; d++) {
+            float e0[3], mx[3];
+            int run;
+            nfm_randomize(&ae, 0, d & 1 ? NFM_KIND_PERC : NFM_KIND_HAT);
+            for (run = 0; run < 3; run++) {
+                int j, i;
+                nfm_set_attack(&ae, 0, run == 1 ? 0.6f : 0.0f);
+                nfm_trigger(&ae, 0, 1.0f, 0.0f);
+                e0[run] = mx[run] = 0.0f;
+                for (j = 0; j < (int)(0.3f * NE_SR) / 64; j++) {
+                    float e = 0.0f;
+                    nfm_render(&ae, al, ar, 64);
+                    for (i = 0; i < 64; i++) e += (al[i] + ar[i]) * (al[i] + ar[i]);
+                    if (j < 2) e0[run] += e;
+                    if (e > mx[run]) mx[run] = e;
+                }
+                nfm_stop_all(&ae);
+                for (j = 0; j < 40; j++) nfm_render(&ae, al, ar, 64);
+            }
+            soft_ok += e0[1] < e0[0] * 0.15f;           /* (most under 1 %: a strong ring rises faster) */
+            full_ok += mx[1] > mx[0] * 0.25f;
+            own_ok += e0[2] > e0[0] * 0.75f && e0[2] < e0[0] * 1.33f;   /* (the noise differs hit to hit) */
+        }
+        CHECK(soft_ok == 20, "attack: %d of 20 hits soft at the start", soft_ok);
+        CHECK(full_ok == 20, "attack: %d of 20 hits still come up full", full_ok);
+        CHECK(own_ok == 20, "attack: %d of 20 hits their own again at 0", own_ok);
+        ne_tparam_text(T_ATTACK, 0, txt);
+        CHECK(!strcmp(txt, "Own"), "attack at 0 reads %s", txt);
+        ne_tparam_text(T_ATTACK, 100, txt);
+        CHECK(!strcmp(txt, "400 ms"), "attack at 100 reads %s", txt);
+    }
+    /* a wind is drawn onto the 303's key (its root and Tune): the note's pitch class, whatever Tune */
+    {
+        int tu, ok = 0, n = 0;
+        for (tu = -7; tu <= 7; tu += 2) {
+            ne_aset(A_TUNE, tu);
+            ne_new_sound(1, NFM_KIND_WIND);
+            render(1, 0);
+            {   /* the nearest of the semitones up from C2, and how near (a semitone: 1.0595) */
+                float hz = nfm_pitch_hz(ne_fm(), 1), f = 65.406f, r;
+                int note = 0, want = ((tu % 12) + 12) % 12;
+                while (f * 1.0293022f < hz)          /* (a quarter tone up) */
+                    f *= 1.0594631f, note++;
+                r = hz / f;
+                ok += note % 12 == want && r > 0.997f && r < 1.003f;
+                n++;
+            }
+        }
+        ne_aset(A_TUNE, 0);
+        CHECK(ok == n, "wind: %d of %d new sounds on the 303's key", ok, n);
     }
     /* a rumble: low (next to no highs: its low-pass, below 900 Hz), at the kick's
      * pitch, and ducked by a kick, whichever of the two a step plays first */
@@ -827,6 +955,63 @@ int main(int argc, char **argv)
                "steady %d\n", off, 600, syncd, steady);
         CHECK(off == 0 && syncd && steady, "one clock: %d off, sync %d, steady %d", off, syncd, steady);
     }
+    /* the Force's clock: 24 ticks a quarter at 123.4 BPM, handed over in bunches every 30 ms (the panel's
+     * loop: they come up to 30 ms late), 64 bars from Start: the steps keep in phase with the ticks as
+     * they come (late by the bunching, ~15 ms, and steady: within +-12 ms of that), not just the tempo.
+     * Song Position 37 and Continue: from the 37th sixteenth; Stop, Continue: from where it stopped */
+    {
+        const nseq *q = ne_seq();
+        const double per = 44100.0 * 60.0 / (123.4 * 24.0);   /* samples a tick */
+        double now = 0.0, lo = 1e9, hi = -1e9, sum = 0.0, err;
+        uint32_t ticks = 0, sent = 0, n = 0;
+        int first, stop_at;
+        ne_init();
+        ne_set(G_TEMPO, 120);
+        ne_clock(NE_CLK_START);
+        while (ticks < 6u * 16u * 64u) {
+            if (now >= (double)sent * 1323.0) {             /* the panel's loop: every tick due */
+                for (; (double)ticks * per <= now; ticks++)
+                    ne_clock(NE_CLK_TICK);
+                sent++;
+            }
+            ne_render(blk, 64, 4096);
+            now += 64.0;
+            if (ticks > 6u * 16u * 8u) {                    /* (8 bars to settle) */
+                float len = 44100.0f * 60.0f / q->bpm / 4.0f;
+                err = (now / (6.0 * per) - ((double)q->steps - (double)q->to_next / (double)len)) * (6.0 * per) / 44.1;
+                lo = err < lo ? err : lo;
+                hi = err > hi ? err : hi;
+                sum += err;
+                n++;
+            }
+        }
+        sum /= (double)n;
+        ne_clock(NE_CLK_STOP);
+        ne_song_pos(37);
+        ne_clock(NE_CLK_CONTINUE);
+        ne_clock(NE_CLK_TICK);
+        render(1, 0);
+        first = q->track[0].last;
+        for (k = 0; k < 6 * 10; k++) {                  /* ten steps on */
+            ne_clock(NE_CLK_TICK);
+            ne_render(blk, 256, 4096);
+            ne_render(blk, (uint32_t)(per + 0.5) - 256u * 3u, 4096);
+            ne_render(blk, 256, 4096);
+            ne_render(blk, 256, 4096);
+        }
+        ne_clock(NE_CLK_STOP);
+        stop_at = (int)q->steps;
+        ne_clock(NE_CLK_CONTINUE);
+        ne_clock(NE_CLK_TICK);
+        render(1, 0);
+        printf("the clock: steps %.1f ms behind the ticks on average over 64 bars, %.1f to %.1f, at %.1f BPM; "
+               "Song Position 37: step %d (of %d); Continue after a stop at %d: step %d\n", sum, lo, hi,
+               (double)q->bpm, first, q->track[0].length, stop_at, (int)q->steps - 1);
+        CHECK(sum > 5.0 && sum < 25.0 && hi - sum < 12.0 && sum - lo < 12.0, "the clock: %.1f ms (%.1f..%.1f)", sum, lo, hi);
+        CHECK(first == 37 % q->track[0].length, "Song Position 37: step %d", first);
+        CHECK((int)q->steps - 1 >= stop_at - 1 && (int)q->steps - 1 <= stop_at, "Continue: %d after %d",
+              (int)q->steps - 1, stop_at);
+    }
     /* a change of bank while playing: what sounds rings on (track 1's kick not cut) */
     {
         int before, after;
@@ -843,6 +1028,198 @@ int main(int argc, char **argv)
             after += ne_fm()->voice[k].slot >= 0 && !ne_fm()->voice[k].fading;
         printf("a change of bank while playing: %d voices sounding, %d still after\n", before, after);
         CHECK(before > 0 && after == before, "restore while playing: %d voices, %d after", before, after);
+    }
+    /* PERFORM: the effect keys (ne_perf) */
+    {
+        static float buf[188 * 256];
+        const nseq *q = ne_seq();
+        const float step = 60.0f / 112.0f * NE_SR / 4.0f;
+        int n, on_at, off_at, rel_at, j;
+        float d, e, x0, x1;
+#define PF(f) (ne_perf_on >> (f) & 1u)
+#define FRESH() do { ne_init(); ne_set(G_SWING, 0); ne_set(G_GLUE, 0); ne_set(G_CHAOS, 0); ne_play(1); render(200, 0); } while (0)
+        /* Repeat 1/16 held: on from the next sixteenth, the same sixteenth again and again */
+        FRESH();
+        ne_perf(NE_PF_REP16, 1);
+        for (n = 0; !PF(NE_PF_REP16) && n < 100; n++)
+            render(1, 0);
+        on_at = n;
+        render(4, 0);                            /* (past its way in) */
+        for (n = 0; n < (int)(sizeof buf / sizeof buf[0]); n += 256) {
+            render(1, 0);
+            for (j = 0; j < 256; j++)
+                buf[n + j] = (float)blk[2 * j] * (1.0f / 8388608.0f);
+        }
+        for (j = 0, d = e = 0.0f; j + (int)step < n; j++) {
+            float y = buf[j] - buf[j + (int)step];
+            d += y < 0.0f ? -y : y;
+            e += buf[j] < 0.0f ? -buf[j] : buf[j];
+        }
+        printf("Repeat 1/16 held: on after %d blocks, the sixteenth again: differs by %.4f of its level\n", on_at, (double)(d / e));
+        CHECK(on_at <= (int)(step / 256.0f) + 2 && e > 1.0f && d < 0.02f * e, "Repeat 1/16: on after %d blocks, differs %f of %f",
+              on_at, (double)d, (double)e);
+        /* let go: off on the next sixteenth (Release 1/16) */
+        rel_at = (int)q->steps;
+        ne_perf(NE_PF_REP16, 0);
+        for (n = 0; PF(NE_PF_REP16) && n < 400; n++)
+            render(1, 0);
+        off_at = (int)q->steps;
+        CHECK(off_at - rel_at >= 1 && off_at - rel_at <= 2, "Repeat 1/16 let go at step %d: off at %d", rel_at, off_at);
+        /* Release Bar: Low-pass held over a bar line ends on it; a beat in, its highs are gone */
+        FRESH();
+        ne_set(G_PFXREL, NE_REL_BAR);
+        x1 = highs(740, &e);                    /* two bars: the highs' share before */
+        ne_perf(NE_PF_LOWPASS, 1);
+        d = highs(740, &e);
+        printf("Low-pass held two bars: the highs' share %.5f, %.5f before\n", (double)d, (double)x1);
+        CHECK(PF(NE_PF_LOWPASS) && d < 0.05f * x1, "Low-pass: highs %f, before %f", (double)d, (double)x1);
+        rel_at = (int)q->steps;
+        ne_perf(NE_PF_LOWPASS, 0);
+        for (n = 0; PF(NE_PF_LOWPASS) && n < 1000; n++)
+            render(1, 0);
+        off_at = (int)q->steps;
+        printf("Release Bar: Low-pass let go at step %d, off at %d\n", rel_at, off_at);
+        CHECK(off_at > rel_at && (off_at - 1) % 16 == 0 && off_at - rel_at <= 17, "Release Bar: let go at %d, off at %d", rel_at, off_at);
+        /* High-pass held: the lows go, the highs' share up */
+        ne_set(G_PFXREL, NE_REL_16TH);
+        x1 = highs(740, &x0);
+        ne_perf(NE_PF_HIGHPASS, 1);
+        d = highs(740, &e);
+        printf("High-pass held two bars: the highs' share %.4f (%.4f before), energy %.0f (%.0f before)\n", (double)d, (double)x1,
+               (double)e, (double)x0);
+        CHECK(d > 3.0f * x1 && e < 0.3f * x0, "High-pass: highs %f (%f), energy %f (%f)", (double)d, (double)x1, (double)e, (double)x0);
+        ne_perf(NE_PF_HIGHPASS, 0);
+        /* Tape stop held: down to nothing in its half bar (as much as the ring holds), quiet after */
+        FRESH();
+        ne_perf(NE_PF_TAPE, 1);
+        render((int)(0.8f * NE_SR / 256.0f), 0);
+        pk = render(20, 0);
+        printf("Tape stop held 0.8 s: peak %.5f\n", (double)pk);
+        CHECK(PF(NE_PF_TAPE) && pk < 0.001f, "Tape stop: still %f", (double)pk);
+        ne_perf(NE_PF_TAPE, 0);
+        render((int)(2.0f * step / 256.0f) + 2, 0);
+        pk = render(40, 0);
+        CHECK(!PF(NE_PF_TAPE) && pk > 0.01f, "Tape stop let go: peak %f", (double)pk);
+        /* Reverse and Roll take turns: the last key wins */
+        ne_perf(NE_PF_REVERSE, 1);
+        render((int)(step / 256.0f) + 2, 0);
+        ne_perf(NE_PF_ROLL, 1);
+        render((int)(step / 256.0f) + 2, 0);
+        CHECK(PF(NE_PF_ROLL) && !PF(NE_PF_REVERSE), "Roll after Reverse: %x", (unsigned)ne_perf_on);
+        ne_perf(NE_PF_ROLL, 0);
+        ne_perf(NE_PF_REVERSE, 0);
+        render((int)(2.0f * step / 256.0f) + 2, 0);
+        CHECK(!ne_perf_on, "all let go: %x", (unsigned)ne_perf_on);
+        /* Gate: the second half of each sixteenth quiet */
+        for (k = 0; k < 2; k++) {
+            int quiet = 0, all = 0;
+            FRESH();
+            if (k)
+                ne_perf(NE_PF_GATE, 1);
+            render(8, 0);
+            for (j = 0; j < 160; j++) {
+                render(1, 0);
+                for (n = 0; n < 256; n += 64) {
+                    float m = 0.0f;
+                    for (i = n; i < n + 64; i++) {
+                        float y = (float)blk[2 * i] * (1.0f / 8388608.0f);
+                        m = y > m ? y : -y > m ? -y : m;
+                    }
+                    quiet += m < 0.003f;
+                    all++;
+                }
+            }
+            printf("Gate %s: %d of %d stretches quiet\n", k ? "held" : "off", quiet, all);
+            if (!k)
+                on_at = quiet;
+            else
+                CHECK(quiet > on_at + all / 4, "Gate: %d quiet of %d, %d without", quiet, all, on_at);
+        }
+        /* Echo: a beat thrown into the delay rings on after the sequencer stops */
+        for (k = 0; k < 2; k++) {
+            FRESH();
+            if (k)
+                ne_perf(NE_PF_ECHO, 1);
+            render((int)(4.0f * step / 256.0f), 0);
+            ne_perf(NE_PF_ECHO, 0);
+            render((int)(2.0f * step / 256.0f) + 2, 0);
+            ne_play(0);
+            render((int)(0.3f * NE_SR / 256.0f), 0);   /* (the drums' tails) */
+            pk = render((int)(0.3f * NE_SR / 256.0f), 0);
+            printf("Echo %s: %.4f heard 0.3-0.6 s after the stop\n", k ? "thrown" : "not", (double)pk);
+            if (!k)
+                x0 = pk;
+            else
+                CHECK(pk > 0.01f && pk > 2.0f * x0, "Echo: tail %f, %f without", (double)pk, (double)x0);
+        }
+        /* Crush on, then stopped: let go ends it at once; the 303 has its own key now */
+        ne_play(0);
+        ne_perf(NE_PF_CRUSH, 1);
+        render(2, 0);
+        CHECK(PF(NE_PF_CRUSH), "Crush stopped: not on");
+        ne_perf(NE_PF_CRUSH, 0);
+        render(1, 0);
+        CHECK(!PF(NE_PF_CRUSH), "Crush stopped, let go: still on");
+        render(200, 0);
+        ne_hit(NE_ACID, 112, 0);
+        pk = render(40, 0);
+        CHECK(pk > 0.01f, "the 303 played by hand: peak %f", (double)pk);
+        /* switching effects on a smooth sound (the 303 alone, its filter low): no clicks. The largest
+         * second difference of the output, with the keys pressed one after another, held, let go */
+        for (k = 0; k < 2; k++) {
+            static const int8_t ORDER[12] = {NE_PF_REP16, NE_PF_REVERSE, NE_PF_TAPE, NE_PF_ROLL, NE_PF_REP8, NE_PF_REVERSE,
+                                             NE_PF_LOWPASS, NE_PF_TAPE, NE_PF_GATE, NE_PF_REP8, NE_PF_HIGHPASS, NE_PF_ROLL};
+            float y1 = 0.0f, y2 = 0.0f, worst = 0.0f;
+            int m, nb = 0;
+            ne_init();
+            ne_set(G_SWING, 0);
+            ne_set(G_GLUE, 0);
+            ne_set(G_CHAOS, 0);
+            ne_set(G_REVERB, 0);
+            ne_set(G_DELAY, 0);
+            for (t = 0; t < NE_TRACKS; t++)
+                ne_tset(t, T_MUTE, 1);
+            ne_aset(A_CUTOFF, 15);
+            ne_aset(A_RESO, 0);
+            ne_aset(A_ENVMOD, 0);
+            ne_aset(A_ACCENT, 0);
+            ne_play(1);
+            render(200, 0);
+            for (m = 0; m < 12; m++)
+                for (j = 0; j < 50; j++) {
+                    if (k && j == 0)
+                        ne_perf(ORDER[m], 1);
+                    if (k && j == 37 && m % 3 == 2)
+                        for (n = 0; n < m; n++)
+                            ne_perf(ORDER[n], 0);
+                    render(1, 0);
+                    for (i = 0; i < 256; i++, nb++) {
+                        float y = (float)blk[2 * i] * (1.0f / 8388608.0f), dd = y - 2.0f * y1 + y2;
+                        dd = dd < 0.0f ? -dd : dd;
+                        if (nb > 1 && dd > worst)
+                            worst = dd;
+                        y2 = y1;
+                        y1 = y;
+                    }
+                }
+            printf("the 303 alone, %s: the largest second difference %.5f\n", k ? "effects switched" : "no effects", (double)worst);
+            if (!k)
+                x0 = worst;
+            else
+                CHECK(worst < 0.006f, "switching effects: second difference %f (%f without)", (double)worst, (double)x0);
+        }
+        /* Chaos at full: it plays the bus effects too, in bars 4 and 8 */
+        ne_init();
+        ne_set(G_CHAOS, 100);
+        ne_play(1);
+        for (j = 0, k = 0; j < (int)(16.0f * 16.0f * step / 256.0f); j++) {
+            render(1, 0);
+            k |= ne_perf_on;
+        }
+        printf("16 bars at Chaos 100: effects heard %x\n", (unsigned)k);
+        CHECK((k & ~0x1F) != 0 && (k & 0x1F) != 0, "Chaos 100: effects %x", (unsigned)k);
+#undef PF
+#undef FRESH
     }
     /* saved and restored: the same */
     ne_snapshot(&a);

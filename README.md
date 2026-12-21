@@ -1,4 +1,18 @@
-# Wild 0.3.53 - experimental FM-1 firmware
+# Wild 0.3.64 - experimental FM-1 firmware
+
+**0.3.64: Attack on the drum tracks.** ENV's Sound page, KNOB 1 (where Deviance was): Own is the sound as drawn; turned up, every hit swells in slower, from a few milliseconds (a softer hat) to 400 ms (a percussion that breathes in like a pad). The sound still reaches its full loudness and length: it starts to fade only once it is in.
+
+**0.3.63: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno, after a drum machine's cymbal: six metallic square waves and noise, the highs dying first (a ride, a crash that blooms in, or a short bright metal). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
+
+**0.3.62: No whistle from a 303 with every knob up.** With Cutoff, Resonance, Env Mod and Accent all high, the filter could break into a whistle around 11 kHz that sounded like aliasing; the diodes in the filter now bend less when it opens that far. Below that (most of the knobs' range) the 303 sounds exactly as before, and it takes no more Audio Load.
+
+**0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
+
+**0.3.60: Effects at your fingertips.** With SEQ off (LIVE), white keys 1-5 play the five sounds (the four tracks and the 303) and white keys 6-16 are eleven effects on the whole mix, on while you hold the key: Repeat 1/16, Repeat 1/8, Roll 1/32, Reverse, Tape stop, Low-pass, High-pass, Gate, Crush, Echo and Wash. Let go and the effect ends on the next sixteenth, or the next eighth, quarter or bar (Controls page, KNOB 4: FX release). A key lights while its effect plays, also when Chaos plays it: Chaos now brings the new effects too, in bars 4 and 8. Inspired by PlayLoop FM.
+
+**0.3.59: Played from an AKAI Force (or any MIDI clock).** On the clock Wild now stays in phase with the ticks, not just their tempo, so it no longer drifts away over a long set. Song Position and Continue start where the Force is. Notes C0-E0 mute tracks 1-5 (CC 80-84 too) and notes C-1 to G-1 switch banks 1-8. MIDI Time Code is not needed: the clock carries both the tempo and the place.
+
+**0.3.58: A lighter screen.** The tracks are drawn row by row and only where something changed, so the screen keeps up in heavy passages; on battery the USB check no longer stops it for a moment each second.
 
 **0.3.57:** Unmuting a track no longer selects it; SEL + its mute key does.
 
@@ -186,9 +200,12 @@ command.
 - **Four FM drums** (tracks 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4): four operators in eight algorithms, noise and a resonator. Every
   hit varies around the sound's base (Deviance); from 90 the base itself wanders off, slowly, into
   something else (Wander). A new sound is drawn from a kind: kick, snare, hat,
-  perc, click, metal, clap or rumble, and perc, click and metal land in a random octave. A rumble is a
-  techno rumble: a kick's tail, driven and kept low (high-passed into its drive, low-passed after),
-  at the kick's pitch, ducked by every kick so it pumps in between.
+  perc, click, metal, clap, rumble, ride or wind, and perc, click and metal land in a random octave. A
+  rumble is a techno rumble: a kick's tail, driven and kept low (high-passed into its drive, low-passed
+  after), at the kick's pitch, ducked by every kick so it pumps in between. A ride is a ride or a crash: six
+  square waves at a cymbal's ratios and noise, darker as it rings (its low-pass closes). A wind is the start
+  of a blown note (flute, reed or brass): a breath at once, a chiff, the tone swelling in, drawn onto
+  the 303's key.
 - **An acid line** (track 5) after the TB-303: saw, square, pulse, tri, sine or duo through a model
   of the 303's diode ladder filter (Open303's TeeBeeFilter, its diodes bending a little), calibrated as [Open303](https://sourceforge.net/projects/open303/) (Robin Schmidt) measured a
   real 303: the knobs over the 303's ranges, Env Mod's measured curve, the 303's gate, slide (60 ms),
@@ -238,12 +255,14 @@ command.
 
 | Control | Does |
 | --- | --- |
-| **White keys** | The 16 steps of the bar shown (a track in triplets: keys 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12, three to a beat). A press: empty ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ strong ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ soft ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off (303: accent ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ plain ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off). Lit: strong bright, soft dim, an empty quarter faint. Hold a step and turn for velocity and pitch (acid: note, accent, slide). In LIVE mode they play the sounds |
+| **White keys** | The 16 steps of the bar shown (a track in triplets: keys 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12, three to a beat). A press: empty ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ strong ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ soft ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off (303: accent ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ plain ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off). Lit: strong bright, soft dim, an empty quarter faint. Hold a step and turn for velocity and pitch (acid: note, accent, slide). In LIVE mode (SEQ off): see below |
 | **Black 1 / 2** | Previous / next bar (both: follow the playback) |
 | **Black 3 / 4** | Undo / redo, 7 steps, 2 with automation (within the bank) |
 | **Black 5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ9** | Mute tracks 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5 |
 | **Black 10 / 11** | New pattern / new sound on the selected track. With GLO held: on all tracks |
 | **PLAY / SEQ** | Start/stop / switch SEQ and LIVE |
+| **LIVE: white 1-5** | Play the sounds: tracks 1-4 and the 303 (its root, with an accent) |
+| **LIVE: white 6-16** | Effects on the whole mix while held, lit while on: 6 Repeat 1/16, 7 Repeat 1/8, 8 Roll 1/32, 9 Reverse, 10 Tape stop, 11 Low-pass, 12 High-pass, 13 Gate, 14 Crush, 15 Echo (all into the delay, its tail rings on), 16 Wash (the same into the reverb). Repeat, Roll and Reverse start on the next sixteenth, the rest at once; one ring effect at a time (Repeat, Roll, Reverse, Tape stop: the last key wins), the others together. Let go: it ends on the next 1/16, or 1/8, 1/4, the bar (Controls page, GLOBAL, KNOB 4: FX release). The glitch memory holds 0.37 s, so Repeat is an eighth at most and Reverse plays the music backwards an eighth or a sixteenth at a time |
 | **REC** | Automation: the knobs you turn while it plays are recorded (REC lit, its dot blinking in the header) until REC again; then they loop over 1, 2, 4 or 8 bars, in step with the phrase. A knob with automation has a red dot. Turned by hand it follows you, and the automation takes it back a second after. REC held + a knob: that knob's automation erased. A new pattern on a track erases that track's automation. GLO + REC: the selected track's automation erased |
 | **GLO + HOME** | Clear all: asks, GLO + HOME again says yes. Every bank empty, all automation gone, bank 1 empty (no hits or notes, 1 bar Fixed, nothing by chance); saved songs kept |
 | **SAVE / ARP** | Save / load a song, all its banks (64 slots). On the list: SEL copies the song (SEL again on a free slot), HOME deletes it (HOME again: yes), GLO + HOME erases all songs (GLO + HOME again: yes); any other button cancels that |
@@ -253,6 +272,7 @@ command.
 | **Banks page (EDIT twice)** | **Sync**: at a change of bank every track in line with track 1 (which goes on as it is). **Switch**: Now, or wait for the 1 of the phrase's next 1, 4 or 8 bars (SEL and the waiting bank's key blink) |
 | **SEL + black 5-9** | Select that track, a quick jump (SEL tapped first or held); nothing is muted |
 | **SEL + white 16** | Chance: a new scene by chance at every press (the bank keeps its original) |
+| **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 
 In bars 4 and 8 of the phrase the beats 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4 count big over the sequencer, so it is easy to place

@@ -112,6 +112,7 @@ typedef struct {
     float b0, k, g2;               /* Open303's TeeBeeFilter: the stages' gain, the feedback, the make-up */
     float d_b0, d_k, d_g2;         /* their steps a sample, towards the next control (every 8 samples) */
     float ga;                      /* the cutoff as a one-pole's gain (displays, tests) */
+    float knee, knee_i;            /* the diodes' knee (DIODE_V, wider with the cutoff high) and 1 / it */
     float dk_env, dk_acc, rc2;
     uint8_t ctl;
     /* the effects: the filter faded in and out, the drive, sends, from nacid_route */

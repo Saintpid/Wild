@@ -1,0 +1,50 @@
+# two new kinds after Rumble on the Kind knob (the Tone page's KNOB 1): Ride and Wind, Gen still last.
+# On track 4: a ride on its eighths, then a wind, each a new sound and a new pattern of its own
+wait 200
+tap OCT+
+tap OCT+
+tap OCT+
+expect track 3
+expect kind3 3
+tap ENV
+tap ENV
+expect view 4
+spin K1 5
+expect tpar6 9
+tapkey b10
+wait 50
+expect kind3 9
+tapkey b9
+wait 50
+shot ride.png
+wav ride.wav
+tap PLAY
+wait 4000
+tap PLAY
+wavstop
+# the next: Wind, then Gen at the end, and back
+spin K1 1
+expect tpar6 10
+spin K1 1
+expect tpar6 8
+spin K1 5
+expect tpar6 8
+spin K1 -1
+expect tpar6 10
+spin K1 -1
+expect tpar6 9
+spin K1 -1
+expect tpar6 7
+spin K1 2
+expect tpar6 10
+tapkey b10
+wait 50
+expect kind3 10
+tapkey b9
+wait 50
+shot wind.png
+wav wind.wav
+tap PLAY
+wait 4000
+tap PLAY
+wavstop

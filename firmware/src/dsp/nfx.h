@@ -98,6 +98,9 @@ typedef struct {
     void (*src)(void *ctx, float *l, float *r, float *rev, float *dly, int n);
     void *src_ctx;
     void (*on_hit)(int slot, float velocity); /* successful hits, at their actual scheduled time */
+    /* a throw (the owner's, set each block; 0: none): the delay's and the reverb's returns at least
+     * this, the delay's feedback this much more, the reverb this much longer (x 1 + it) */
+    float x_dret, x_rret, x_fb, x_t60;
 } nfx;
 
 void nfx_init(nfx *fx, float sample_rate, uint32_t seed);

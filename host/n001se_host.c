@@ -24,7 +24,7 @@
  *                                 stepN velN noteN (step N of the selected track) hits velmin len mute
  *                                 voices phrase ext bpm gparN tparN (the selected track's) kindT
  *                                 dimkeys litkeys faintkeys (bits) dropped peak_db_max peak_db_min
- *                                 the acid line: alen anotes alast aflagsN anoteN aparN alevel; glitches;
+ *                                 the acid line: alen anotes alast aflagsN anoteN aparN alevel; glitches; perf;
  *                                 patkeepN patmovedN (N 5: the acid line); bank banks bankdirty parts partofN
  *                                 songs listfree listlen copyfrom;
  *                                 rec lanes lanebarsN autodirty)
@@ -505,6 +505,19 @@ static int expect(const char *what, const char *val)
         got = ne_gen_track();
     else if (!strcmp(what, "glevel"))            /* ...its level now, x 1000 */
         got = ne_gen_track() < 0 ? 0 : (int)(ne_track_level[ne_gen_track()] * 1000.0f);
+    else if (!strcmp(what, "fresh")) {           /* 1: the screen as the bands left it is what a whole redraw draws */
+        static uint16_t was[240 * 240];
+        int whole = !ui.list && !mixer_open && !diagnostics_open;
+        if (whole)
+            draw_main();                             /* (the bands brought up to this ms, as a frame would) */
+        memcpy(was, fb, sizeof fb);
+        if (whole) {
+            ui.sig[1] = 0;                           /* (not the grid's: every band drawn) */
+            draw_main();
+        }
+        got = !memcmp(was, fb, sizeof fb);
+    } else if (!strcmp(what, "blits"))           /* the blits since the last look */
+        got = (int)blits, blits = 0;
     else if (!strcmp(what, "track"))
         got = ui.track;
     else if (!strcmp(what, "bar"))               /* the bar the keys show */
@@ -531,6 +544,8 @@ static int expect(const char *what, const char *val)
         got = (int)ne_limited;
     else if (!strcmp(what, "glitches"))
         got = (int)ne_glitches;
+    else if (!strcmp(what, "perf"))              /* the effects playing (NE_PF_* bits) */
+        got = (int)ne_perf_on;
     else if (!strcmp(what, "repeat_max"))        /* the longest beat repeat, in sixteenths x 100 */
         got = (int)(ne_repeat_max * 100u / (uint32_t)(NE_SR * 15.0f / (float)proj.g[G_TEMPO]));
     else if (!strcmp(what, "mutates"))           /* Mutate's quarters */

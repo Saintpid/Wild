@@ -1,0 +1,40 @@
+# Attack on a drum track's Sound page (ENV, KNOB 1, where Deviance was): 0 is the sound's own ("Own"),
+# up from there each hit swells in slower, to 400 ms. The 303's ENV page keeps Cutoff there.
+wait 200
+tap OCT+
+tap OCT+
+expect track 2
+tap ENV
+expect view 3
+expect tpar44 0
+shot own.png
+wav own.wav
+tap PLAY
+wait 3000
+tap PLAY
+wavstop
+spin K1 60
+expect tpar44 60
+shot attack60.png
+wav attack60.wav
+tap PLAY
+wait 3000
+tap PLAY
+wavstop
+spin K1 80
+expect tpar44 100
+spin K1 -100
+expect tpar44 0
+spin K1 45
+expect tpar44 45
+# the acid line: its own ENV page, Cutoff on KNOB 1 (the drums' Attack untouched)
+tap OCT+
+tap OCT+
+expect track 4
+expect view 3
+spin K1 3
+tap OCT-
+tap OCT-
+expect track 2
+expect view 3
+expect tpar44 45

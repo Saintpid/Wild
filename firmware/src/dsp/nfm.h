@@ -107,6 +107,8 @@ enum nfm_kind {
     NFM_KIND_CLAP,    /* hand claps: a few quick bursts of noise, then its tail */
     NFM_KIND_RUMBLE,  /* techno rumble: a kick's tail, smeared, driven and kept low, ducked by the kicks */
     NFM_KIND_GEN,     /* not an FM voice: the track plays ngen (n001se.c), its steps as energy; never drawn */
+    NFM_KIND_RIDE,    /* rides and cymbals: six square waves and noise, the highs dying first (nfm_trigger) */
+    NFM_KIND_WIND,    /* the start of a blown note: breath, a chiff, the tone swelling in (flute, reed or brass) */
     NFM_KINDS
 };
 
@@ -117,6 +119,7 @@ typedef struct {
     int8_t kind;
     uint8_t choke;            /* 1: a new hit fades out the previous one */
     float tune;               /* semitones added to every hit (a drawn sound, retuned) */
+    float attack;             /* the track's Attack, seconds: a slower swell than the sound's own (0: its own) */
 } nfm_slot;
 
 /* Saturation that warms rather than distorts: a cubic curve (only the 2nd and 3rd harmonics until it
@@ -217,6 +220,7 @@ typedef struct {
     float feedback, fb1, fb2, ring;
     float f0, pitch_env, pitch_k, pitch_depth, sweep_mods;
     float att, att_inc;
+    float held_k[NFM_OPS + 1]; /* a slow Attack: the carriers' and the noise's decays, held until it is in */
     float noise, noise_k, ns1, ns2, ng, nk, nband, noise_fm;
     float nkg, nh;            /* the noise filter's k + g and 1 / (1 + g (g + k)), per hit */
     uint8_t bursts;           /* a clap: bursts still to come, each clap_gap apart, then the tail */
@@ -224,6 +228,15 @@ typedef struct {
     float clap_amp, clap_k;
     /* a rumble: high-passed into its own drive, low-passed after, the sub held off, ducked by a kick */
     uint8_t rumble, r_down;   /* r_down: a kick came, the duck falls */
+    uint8_t breath;           /* a wind: the noise (the breath) comes at once, only the tone swells in */
+    uint8_t att_hold;         /* the track's Attack is slower than the sound's: nothing decays while it swells */
+    /* a ride: six square waves at a cymbal's inharmonic ratios and noise, high-passed, then a low-pass
+     * that closes from c_fc toward c_fc1 as it rings (the highs die first); a stick's short level on
+     * top of the body's, which may bloom in over c_att_inc */
+    uint8_t cym;
+    float c_ph[6], c_inc[6];
+    float c_body, c_bk, c_stick, c_sk, c_att, c_att_inc, c_noise;
+    float c_hp, c_x1, c_hpk, c_s1, c_s2, c_g, c_kg, c_h, c_fc, c_fc1, c_fck;
     float r_pre, r_comp, r_hpk, r_hp, r_x1, r_g, r_kg, r_h, r_s1, r_s2, r_dc, r_dck, r_duck, r_duck_k;
     float fold, crush, crush_rate, crush_acc, crush_hold, crush_q;
     float fade, fade_k;
@@ -296,6 +309,10 @@ float nfm_get_param(const nfm_engine *e, int slot, int param);
 void nfm_set_macro(nfm_engine *e, int slot, int macro, float value);
 float nfm_get_macro(const nfm_engine *e, int slot, int macro);
 void nfm_set_choke(nfm_engine *e, int slot, int on);
+/* a track's Attack, 0..1: 0 the sound's own, else 1 ms .. 400 ms (nfm_attack_secs); slower than the
+ * sound's own, it swells in at full length (its decays start once it is in) */
+void nfm_set_attack(nfm_engine *e, int slot, float x);
+float nfm_attack_secs(float x);
 
 /* The "wheel": a brand-new base patch of the given kind (or any kind). */
 void nfm_randomize(nfm_engine *e, int slot, int kind);
@@ -303,6 +320,10 @@ void nfm_randomize(nfm_engine *e, int slot, int kind);
 void nfm_mutate(nfm_engine *e, int slot, float amount);
 /* One step of the base patch's own random walk, sigma per parameter (normalised): it goes and stays. */
 void nfm_wander(nfm_engine *e, int slot, float sigma);
+/* The base patch's pitch in Hz, and moved by semitones with what follows it (the noise's colour, the
+ * resonator): a wind put in the 303's key. */
+float nfm_pitch_hz(const nfm_engine *e, int slot);
+void nfm_retune(nfm_engine *e, int slot, float semitones);
 int nfm_slot_kind(const nfm_engine *e, int slot);
 
 /* Play slot. velocity 0..1, transpose in semitones (0 for drums).

@@ -5,6 +5,119 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.64
+
+Firmware identity FM-1_898. Attack on the drum tracks.
+
+- **Attack** on the Sound page (ENV, KNOB 1, where Deviance used to be), for each drum track. At
+  **Own** (all the way down) a sound starts as it was made. Turned up, every hit swells in slower:
+  from a few milliseconds, which softens a hat or rounds off a click, to 400 ms, which turns a
+  percussion hit into something that breathes in. The screen shows the time in ms.
+- The sound still comes up to its full loudness and keeps its whole length: it only starts to fade
+  once the attack is over. A sound with a lot of Ring can sound a little louder with a long attack,
+  as the ring keeps building while it swells.
+- It belongs to the track, not the sound: a new sound keeps it. It can be recorded as automation and
+  set on the PRESETS encoder (Setup page) like the other knobs.
+- Saved projects and songs load as before, every track's Attack at Own.
+
+## 0.3.63
+
+Firmware identity FM-1_897. Two new kinds of sound for the drum tracks: Ride and Wind.
+
+- **Ride:** rides and cymbals for fast techno, made like a classic drum machine's cymbal: six metallic
+  square waves and noise, dense and bright, the highs dying first so it gets darker as it rings out
+  (about a second). Half of the new Ride sounds are a ride (a stick on top, longer), a third a crash
+  (it blooms in over 10-30 ms, more noise, brighter), the rest a short, bright metal. Its new patterns
+  sit on the eighths, mostly the off-beats.
+- **Wind:** the first moment of a blown note, as on a flute, a clarinet or a horn: a breath of air at
+  once, a short "chiff" from just above the note, and the tone swelling in, then gone. Each new sound
+  is a flute (soft, airy), a reed (hollow, like a clarinet) or brass (brighter, a little buzz). It is
+  tuned to the 303's key when you make it (the 303's root and Tune), and Pitch plays notes from there.
+- On the Kind knob (the Tone page, KNOB 1) they come after Rumble: Kick, Snare, Hat, Perc, Click,
+  Metal, Clap, Rumble, Ride, Wind, Gen. Gen is still last, two steps further on.
+- Saved projects load as before.
+
+## 0.3.62
+
+Firmware identity FM-1_896. A 303 that stays clean with every knob up.
+
+- With Cutoff, Resonance, Env Mod and Accent all high, the 303's filter could break into a harsh
+  whistle around 11 kHz on the accents, louder than the note itself, heard as aliasing. Now it opens
+  cleanly all the way up: the diodes in the filter bend less when it opens past about 5 kHz.
+- Up to there (the knobs' usual range) the 303 is exactly as before, sample for sample. It takes no
+  more Audio Load.
+
+## 0.3.61
+
+Firmware identity FM-1_895. No clicks when the effects change.
+
+- Going from one effect key to another no longer cuts: the effect playing fades out and the new one
+  fades in, about 6 ms each, on the beat as before. Letting go fades back to the music the same way.
+- A Repeat or Roll going round no longer dips to silence at each round (that was a faint tick at every
+  repeat, Chaos's too): the end of each round now runs into the start of the next.
+- Reverse runs from one backwards piece into the next without a gap.
+- A glitch that played a part of the music where an earlier repeat had paused the recording could jump
+  there; that place is now smoothed over.
+- Low-pass starting from nothing no longer pops; Gate opens and closes a little softer (about 3 ms).
+
+## 0.3.60
+
+Firmware identity FM-1_894. Effects you play with the keys.
+
+- LIVE (SEQ off) is laid out anew. White keys 1 to 5 play the five sounds, one key each: tracks 1 to 4
+  and the 303 (its root note, with an accent). Before, each drum sound took four keys and the 303 had none.
+- White keys 6 to 16 are eleven effects on the whole mix. Hold a key and its effect plays; let go and it
+  ends on the next sixteenth:
+  6 Repeat 1/16, 7 Repeat 1/8, 8 Roll 1/32 (the last bit again and again), 9 Reverse (the music
+  backwards, a piece at a time), 10 Tape stop (slows down to nothing and stays quiet until you let go),
+  11 Low-pass (the sound closes in over a beat), 12 High-pass (the bass goes), 13 Gate (every sixteenth
+  chopped in half), 14 Crush (lo-fi), 15 Echo (everything thrown into the delay; its tail rings on after
+  you let go), 16 Wash (the same into a long reverb).
+- FX release, on the Controls page (GLOBAL, KNOB 4): when a let-go effect ends. 1/16 (the default), 1/8,
+  1/4 or Bar. With Bar you can tap a key and the effect plays to the end of the bar. Stopped, an effect
+  ends when you let go.
+- Repeat, Roll and Reverse start on the next sixteenth so they stay in time; the others start at once.
+  Only one of Repeat, Roll, Reverse and Tape stop plays at a time: the last key pressed wins. The other
+  effects can be stacked.
+- An effect key lights while its effect plays. That includes the ones Chaos plays: Chaos now also brings
+  Low-pass, High-pass, Gate, Crush, Echo and Wash in bars 4 and 8, from the third or fourth beat to the
+  end of the bar. Tracks with Drift at Bypass stay out of Chaos's effects, but not out of the keys'.
+- The glitches' memory holds 0.37 s of sound, and there is no more room in the FM-1. So a Repeat is an
+  eighth at most, and Reverse plays the music backwards an eighth at a time at fast tempos and a
+  sixteenth at a time at usual ones. Tape stop takes half a bar, or 0.7 s when that is longer.
+- Effects are not recorded with REC and not reachable over MIDI yet.
+- Inspired by PlayLoop FM (PerplexOn/playloop-fm, GPL-3), whose punch-in effects work the same way.
+
+## 0.3.59
+
+Firmware identity FM-1_893. Ready to be played from an AKAI Force (or any MIDI clock).
+
+- On MIDI clock Wild now keeps in step with the ticks themselves, not just their tempo. Before, it took
+  the tempo and then counted on its own, so over a long set it could slowly drift away from the Force.
+  Now each tick says where the pattern should be, and Wild follows.
+- Song Position: play the Force from the middle of a song and Wild starts at the same place in its
+  patterns. Continue goes on from there (or from where it stopped); Start still starts from the top.
+  Before, Continue started from the top too.
+- Mutes from MIDI: notes C0 to E0 mute and unmute tracks 1 to 5, like the black keys 5 to 9. CC 80 to 84
+  set them for a toggle button or a fader: 64 and up muted, below on.
+- Banks from MIDI: notes C-1 to G-1 switch to bank 1 to 8, as SEL and a white key do, waiting for the
+  Switch setting's 1 the same way. An empty bank is not made from MIDI; the screen says EMPTY.
+- MIDI Time Code is not needed and is ignored: it is a time, with no tempo or beat. Send MIDI Clock to
+  the FM-1 (on the Force: Preferences, Sync).
+
+## 0.3.58
+
+Firmware identity FM-1_892. A lighter screen.
+
+- The sound always comes first, and the screen gets the time left over. In a heavy passage little was
+  left, and the screen and the keys grew slow. The screen now costs much less (about 45 % less in the
+  simulator): each track's row and the bar numbers below are drawn only when they change, each just
+  once, and the next row is drawn while the last one is still being sent to the display. Before, the
+  whole middle of the screen was drawn twice on almost every frame. It looks exactly as before.
+- A knob's box over the tracks now fades out smoothly; before, it could hang a frame or two.
+- On battery, with no USB cable, the FM-1 checked for one every second and stopped the screen and the
+  keys for 25 ms each time. It still checks, without stopping them.
+
 ## 0.3.57
 
 Firmware identity FM-1_891.
@@ -438,7 +551,6 @@ Firmware identity FM-1_858. A Fixed length is the length.
   to its Bars at once, and every new pattern on a Fixed track is exactly its Bars long.
 - **After loading a project:** a new pattern follows the Bars it was saved with. Before, it could
   keep the pattern's old length, and Bars had to be turned away and back for it to take.
-
 
 Firmware identity FM-1_857. How much battery is left, on the screen.
 

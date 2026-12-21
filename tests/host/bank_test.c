@@ -235,6 +235,32 @@ int main(void)
     assert(proj.format == PROJ_FORMAT && proj.t[3][T_GSEED] == 91 && proj.t[0][T_LPF] == 12);
     assert(proj.t[3][T_GCHORDS] == 1 && proj.a[A_LEVEL] == saved.a[A_LEVEL]);
     assert(project_preset_load(2) == 0);
+    /* Format 23 (35 globals, 44 per track, 12 reserved bytes): its values and the acid line kept, Attack 0 */
+    saved = proj;
+    {
+        struct {
+            uint32_t magic, format;
+            int16_t g[35], t[NE_TRACKS][44];
+            ne_state_t st;
+            uint8_t preset, bank, rsv[12];
+            ne_acid_t acid;
+            int16_t a[A_NPARAMS];
+        } old;
+        memset(&old, 0, sizeof old);
+        old.magic=saved.magic; old.format=23;
+        memcpy(old.g,saved.g,sizeof old.g);
+        for (int tr=0;tr<NE_TRACKS;++tr) memcpy(old.t[tr],saved.t[tr],sizeof old.t[tr]);
+        old.t[2][T_GCHORDS] = 3; old.g[G_PFXREL] = 2;
+        old.st=saved.st; old.preset=saved.preset; old.bank=saved.bank;
+        old.acid=saved.acid; memcpy(old.a,saved.a,sizeof old.a);
+        old.a[A_LEVEL] = 61; old.a[A_CUTOFF] = 37;
+        assert(plat_preset_save(4, &old, sizeof old) == 0);
+    }
+    assert(project_preset_load(4) == 0);
+    assert(proj.format == PROJ_FORMAT && proj.t[2][T_GCHORDS] == 3 && proj.g[G_PFXREL] == 2);
+    assert(proj.a[A_LEVEL] == 61 && proj.a[A_CUTOFF] == 37 && !memcmp(&proj.acid, &saved.acid, sizeof proj.acid));
+    for (int tr = 0; tr < NE_TRACKS; ++tr) assert(proj.t[tr][T_ATTACK] == 0);
+    assert(project_preset_load(2) == 0);
     /* A legacy song containing banks 9-12 is rejected before ANY state changes or writes. */
     legacy[0] = proj; legacy[1] = proj;
     legacy[0].bank = 8; legacy[1].bank = 9;

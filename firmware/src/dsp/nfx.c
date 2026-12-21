@@ -226,6 +226,7 @@ NFM_CODE NFM_HOT static void update(nfx *fx, nfm_engine *e, int n)
     float x = fx->rv_x * fx->rv_x * (3.0f - 2.0f * fx->rv_x);
     const float *a = rv_st[fx->rv_from], *b = rv_st[fx->rv_to];
     float t60 = a[0] + (b[0] - a[0]) * x, damp = a[1] + (b[1] - a[1]) * x;
+    t60 *= 1.0f + fx->x_t60;
     for (int l = 0; l < NFX_REV_LINES; ++l)
         fx->rgain[l] = exp2f_(-9.9657843f * (float)fx->len[l] / (t60 * sr));
     fx->rdamp = 1.0f - exp2f_(-9.0647202f * damp / sr);
@@ -271,11 +272,14 @@ NFM_CODE NFM_HOT void nfx_render(nfx *fx, nfm_engine *e, float *out_l, float *ou
         nfm_render_bus(e, out_l, out_r, rev, dly, c);
         if (fx->src) fx->src(fx->src_ctx, out_l, out_r, rev, dly, c);
 
-        float fb = 0.15f + 0.5f * fx->mod[NFX_M_DFEEDBACK].cur;
+        float fb = 0.15f + 0.5f * fx->mod[NFX_M_DFEEDBACK].cur + fx->x_fb;
         float kt = 1.0f - exp2f_(-1.4427f / (fx->sr * 0.15f));
         float dtone = 1.0f - exp2f_(-9.0647202f * (1200.0f * exp2f_(fx->mod[NFX_M_DTONE].cur * 2.9f)) / fx->sr);
         float dret = fx->on[NFX_DELAY] ? fx->amount[NFX_DELAY] : 0.0f;    /* the returns */
         float rret = fx->on[NFX_REVERB] ? 1.2f * fx->amount[NFX_REVERB] : 0.0f;
+        if (fb > 0.92f) fb = 0.92f;
+        if (dret < fx->x_dret) dret = fx->x_dret;
+        if (rret < fx->x_rret) rret = fx->x_rret;
         for (int i = 0; i < c; ++i) {
             /* Ping-pong delay: input to the left, each side feeds the other; the time follows its
              * goal like tape (0.15 s) */

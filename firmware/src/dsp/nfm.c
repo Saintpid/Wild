@@ -76,8 +76,18 @@ NFM_CODE static float log2_approx(float x)
 
 NFM_CODE NFM_HOT static inline float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
 
+#define CTL_STEP 8   /* samples between a voice's control updates */
+
 /* Gain per sample that falls 60 dB in t seconds. */
 NFM_CODE static float t60_coef(float t, float sr) { return exp2_approx(-9.9657843f / (t * sr)); }
+/* The same to the last bit for long times, where exp2_approx's error near 1 (1e-4) would be most of
+ * the step (it holds t60_coef's under about 1.4 s): exp(-y) by its series. */
+NFM_CODE static float t60_fine(float t, float sr)
+{
+    float y = 6.9077553f / (t * sr);
+    if (y > 0.02f) return t60_coef(t, sr);
+    return 1.0f - y * (1.0f - y * (0.5f - y * 0.16666667f));
+}
 
 NFM_CODE NFM_HOT static inline float soft_clip(float x)
 {
@@ -168,7 +178,7 @@ NFM_CODE static float param_unmap(int i, float v)
 }
 
 static const char *const macro_names[NFM_MACROS] = { "deviance", "stress", "spike", "bleed", "fluid" };
-static const char *const kind_names[NFM_KINDS] = { "kick", "snare", "hat", "perc", "click", "metal", "clap", "rumble", "gen" };
+static const char *const kind_names[NFM_KINDS] = { "kick", "snare", "hat", "perc", "click", "metal", "clap", "rumble", "gen", "ride", "wind" };
 
 /* Carriers per algorithm, bit k = op k+1 (see nfm.h). */
 NFM_DATA static const uint8_t algo_carriers[NFM_ALGOS] = { 1, 1, 1 | 4, 1 | 2 | 4, 1, 1, 1 | 2, 15 };
@@ -294,6 +304,34 @@ NFM_DATA static const recipe recipes[NFM_KINDS] = {
         .noise = { 0.35f, 0.65f }, .ndecay = { 0.2f, 0.6f }, .ncolor = { 150, 380 }, .nband = { 0.1f, 0.5f }, .nfm = { 0.1f, 0.35f },
         .res_freq = { 45, 120 }, .res_spread = { 1.2f, 1.9f }, .res_decay = { 0.3f, 1.0f }, .res_mix = { 0.3f, 0.6f },
         .level = { 0.72f, 0.85f }, .pan = { 0.5f, 0.5f }, .fold_chance = 1, .crush_chance = 0 },
+    /* a ride is not FM (nfm_trigger: a cymbal); what ride_family does not set is drawn here, unheard */
+    [NFM_KIND_RIDE] = {
+        .algos = 1 << 3 | 1 << 6 | 1 << 4,
+        .pitch = { 700, 1400 }, .penv = { 0, 2 }, .pdecay = { 0.002f, 0.02f }, .sweep = { 0, 0.5f },
+        .feedback = { 0.6f, 1 }, .attack = { 0.0001f, 0.0006f },
+        .car_decay = { 1.0f, 2.4f }, .car2_level = { 0.5f, 0.9f }, .n_car = 7,
+        .car_ratio = { 1.483f, 1.932f, 2.546f, 2.98f, 3.51f, 4.17f, 5.43f },
+        .mod_level = { 0.6f, 0.9f }, .mod_decay = { 0.9f, 2.6f },
+        .n_mod = 4, .mod_ratio = { 1.414f, 2.76f, 3.73f, 5.19f }, .free_chance = 0.6f, .mod_free = { 1.3f, 7 },
+        .click_chance = 0.35f,
+        .noise = { 0.45f, 0.7f }, .ndecay = { 0.4f, 0.8f }, .ncolor = { 6000, 12000 }, .nband = { 0.65f, 0.95f }, .nfm = { 0.1f, 0.4f },
+        .res_freq = { 2500, 6500 }, .res_spread = { 1.3f, 2.4f }, .res_decay = { 0.6f, 2 }, .res_mix = { 0.15f, 0.4f },
+        .level = { 0.5f, 0.64f }, .pan = { 0.3f, 0.7f }, .fold_chance = 0.1f, .crush_chance = 0.04f },
+    /* the first moment of a blown note: the tone (op 1 and its harmonics) swells in over the attack, a
+     * short breath of noise tuned to a harmonic of it comes at once (the chiff), a quick fall from above
+     * (the note overblown before it settles) and a resonator on the note (the tube); flute, reed or
+     * brass: nfm_randomize */
+    [NFM_KIND_WIND] = {
+        .algos = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 7,
+        .pitch = { 190, 880 }, .penv = { 0.5f, 12 }, .pdecay = { 0.004f, 0.025f }, .sweep = { 0, 0.5f },
+        .feedback = { 0, 0.15f }, .attack = { 0.006f, 0.028f },
+        .car_decay = { 0.18f, 0.7f }, .car2_level = { 0.12f, 0.45f }, .n_car = 6, .car_ratio = { 2, 3, 4, 5, 2, 3 },
+        .mod_level = { 0.05f, 0.35f }, .mod_decay = { 0.06f, 0.5f },
+        .n_mod = 5, .mod_ratio = { 1, 2, 1, 3, 0.5f }, .free_chance = 0, .mod_free = { 1, 2 },
+        .click_chance = 0,
+        .noise = { 0.35f, 0.7f }, .ndecay = { 0.03f, 0.15f }, .ncolor = { 400, 4000 }, .nband = { 0.55f, 0.95f }, .nfm = { 0.02f, 0.25f },
+        .res_freq = { 190, 880 }, .res_spread = { 1, 1 }, .res_decay = { 0.04f, 0.25f }, .res_mix = { 0.2f, 0.5f },
+        .level = { 0.62f, 0.78f }, .pan = { 0.3f, 0.7f }, .fold_chance = 0.1f, .crush_chance = 0 },
 };
 
 /* ---- slots -------------------------------------------------------------- */
@@ -320,6 +358,11 @@ NFM_CODE void nfm_set_choke(nfm_engine *e, int s, int on)
 {
     if (slot_ok(s)) e->slot[s].choke = on ? 1 : 0;
 }
+NFM_CODE float nfm_attack_secs(float x) { return x <= 0.0f ? 0.0f : 0.001f * exp2_approx(clamp01(x) * 8.6438562f); }
+NFM_CODE void nfm_set_attack(nfm_engine *e, int s, float x)
+{
+    if (slot_ok(s)) e->slot[s].attack = nfm_attack_secs(x);
+}
 NFM_CODE int nfm_slot_kind(const nfm_engine *e, int s) { return slot_ok(s) ? e->slot[s].kind : NFM_KIND_ANY; }
 NFM_CODE const char *nfm_param_name(int p) { return p >= 0 && p < NFM_PARAMS ? params[p].name : ""; }
 NFM_CODE const char *nfm_macro_name(int m) { return m >= 0 && m < NFM_MACROS ? macro_names[m] : ""; }
@@ -338,6 +381,105 @@ NFM_CODE static float pick_ratio(uint32_t *r, const float *set, int n, float fre
     return set[rng_next(r) % (unsigned)n];
 }
 
+/* the modulators (ops not heard) of an algorithm, set to one ratio and a level in a span */
+NFM_CODE static void set_mods(nfm_slot *sl, uint32_t *r, int car, float ratio, span level)
+{
+    for (int k = 1; k < NFM_OPS; ++k)
+        if (!(car & (1 << k))) {
+            sl->p[NFM_RATIO1 + k] = param_unmap(NFM_RATIO1 + k, ratio);
+            sl->p[NFM_LEVEL1 + k] = clamp01(rng_range(r, level.lo, level.hi));
+        }
+}
+
+/* Rides, after a set of real ones (31 rides and crashes): dense, 1..15 kHz, the highs gone first, the
+ * crashes blooming in over 10..30 ms, most gone in 0.8..1.5 s. What each parameter is to a ride:
+ * pitch the lowest square (220..640 Hz), ratios 1..4 and feedback the other squares' detune (+-10 %),
+ * decay 1 the body, decay 2 and level 2 the stick, attack the bloom, noise the noise's share, noise
+ * colour the low-pass at the hit, res spread where it ends, res decay how fast it gets there, noise
+ * band the high-pass (300..3000 Hz). Half are a ride (no bloom, a stick, longer), a third a crash
+ * (bloom, more noise, brighter), the rest a bright, short metal (the 808's cymbal). */
+NFM_CODE static void ride_family(nfm_slot *sl, uint32_t *r)
+{
+    float u = rng_uni(r);
+    for (int k = 0; k < NFM_OPS; ++k) sl->p[NFM_RATIO1 + k] = rng_uni(r);
+    sl->p[NFM_FEEDBACK] = rng_uni(r);
+    draw(sl, r, NFM_PITCH, (span){ 220, 640 });
+    if (u < 0.5f) {
+        draw(sl, r, NFM_DECAY1, (span){ 1.2f, 3.0f });
+        draw(sl, r, NFM_ATTACK, (span){ 0.0001f, 0.002f });
+        draw(sl, r, NFM_DECAY2, (span){ 0.03f, 0.09f });
+        sl->p[NFM_LEVEL2] = rng_range(r, 0.4f, 0.8f);
+        draw(sl, r, NFM_NOISE, (span){ 0.1f, 0.3f });
+        draw(sl, r, NFM_NOISE_COLOR, (span){ 9000, 15000 });
+        sl->p[NFM_RES_SPREAD] = rng_range(r, 0.3f, 0.65f);
+        draw(sl, r, NFM_RES_DECAY, (span){ 0.25f, 0.7f });
+        sl->p[NFM_NOISE_BAND] = rng_range(r, 0.45f, 0.8f);
+    } else if (u < 0.83f) {
+        draw(sl, r, NFM_DECAY1, (span){ 1.0f, 2.2f });
+        draw(sl, r, NFM_ATTACK, (span){ 0.008f, 0.03f });
+        draw(sl, r, NFM_DECAY2, (span){ 0.02f, 0.05f });
+        sl->p[NFM_LEVEL2] = rng_range(r, 0.1f, 0.35f);
+        draw(sl, r, NFM_NOISE, (span){ 0.35f, 0.65f });
+        draw(sl, r, NFM_NOISE_COLOR, (span){ 12000, 17000 });
+        sl->p[NFM_RES_SPREAD] = rng_range(r, 0.45f, 0.85f);
+        draw(sl, r, NFM_RES_DECAY, (span){ 0.3f, 0.9f });
+        sl->p[NFM_NOISE_BAND] = rng_range(r, 0.35f, 0.7f);
+    } else {
+        draw(sl, r, NFM_DECAY1, (span){ 0.6f, 1.4f });
+        draw(sl, r, NFM_ATTACK, (span){ 0.0001f, 0.003f });
+        draw(sl, r, NFM_DECAY2, (span){ 0.02f, 0.06f });
+        sl->p[NFM_LEVEL2] = rng_range(r, 0.2f, 0.5f);
+        draw(sl, r, NFM_NOISE, (span){ 0.05f, 0.2f });
+        draw(sl, r, NFM_NOISE_COLOR, (span){ 10000, 16000 });
+        sl->p[NFM_RES_SPREAD] = rng_range(r, 0.5f, 0.95f);
+        draw(sl, r, NFM_RES_DECAY, (span){ 0.4f, 1.2f });
+        sl->p[NFM_NOISE_BAND] = rng_range(r, 0.6f, 0.9f);
+    }
+    sl->p[NFM_RES_MIX] = 0.0f;
+}
+
+/* Winds: a flute (nearly sine, much breath), a reed (a modulator at twice the note: the odd
+ * harmonics of a clarinet) or brass (one at the note, bright, a little buzz and folded edge, a
+ * quicker swell). The breath's band on the note or a harmonic of it, the tube's ring on the note. */
+NFM_CODE static void wind_family(nfm_slot *sl, uint32_t *r, int car)
+{
+    float u = rng_uni(r), f0 = param_map(NFM_PITCH, sl->p[NFM_PITCH]);
+    NFM_DATA static const float harm[4] = { 1, 2, 2, 3 };
+    if (u < 0.45f) {
+        set_mods(sl, r, car, rng_uni(r) < 0.7f ? 1.0f : 2.0f, (span){ 0.03f, 0.18f });
+        draw(sl, r, NFM_NOISE, (span){ 0.5f, 0.8f });
+        draw(sl, r, NFM_NOISE_DECAY, (span){ 0.06f, 0.18f });
+    } else if (u < 0.75f) {
+        set_mods(sl, r, car, 2.0f, (span){ 0.22f, 0.42f });
+        draw(sl, r, NFM_NOISE, (span){ 0.3f, 0.5f });
+    } else {
+        set_mods(sl, r, car, 1.0f, (span){ 0.35f, 0.6f });
+        draw(sl, r, NFM_FEEDBACK, (span){ 0.15f, 0.45f });
+        draw(sl, r, NFM_ATTACK, (span){ 0.004f, 0.012f });
+        draw(sl, r, NFM_NOISE, (span){ 0.15f, 0.35f });
+        sl->p[NFM_FOLD] = rng_range(r, 0.12f, 0.3f);
+    }
+    float nc = f0 * harm[rng_next(r) & 3];
+    sl->p[NFM_NOISE_COLOR] = param_unmap(NFM_NOISE_COLOR, nc);
+    sl->p[NFM_RES_FREQ] = param_unmap(NFM_RES_FREQ, f0 * (rng_uni(r) < 0.7f ? 1.0f : 2.0f));
+}
+
+NFM_CODE float nfm_pitch_hz(const nfm_engine *e, int s)
+{
+    return slot_ok(s) ? param_map(NFM_PITCH, e->slot[s].p[NFM_PITCH]) : 0.0f;
+}
+
+NFM_CODE void nfm_retune(nfm_engine *e, int s, float semitones)
+{
+    NFM_DATA static const uint8_t follow[] = { NFM_PITCH, NFM_NOISE_COLOR, NFM_RES_FREQ };
+    if (!slot_ok(s)) return;
+    float m = exp2_approx(semitones * (1.0f / 12.0f));
+    for (unsigned i = 0; i < sizeof follow; ++i) {
+        int p = follow[i];
+        e->slot[s].p[p] = param_unmap(p, param_map(p, e->slot[s].p[p]) * m);
+    }
+}
+
 NFM_CODE void nfm_randomize(nfm_engine *e, int s, int kind)
 {
     if (!slot_ok(s)) return;
@@ -345,7 +487,7 @@ NFM_CODE void nfm_randomize(nfm_engine *e, int s, int kind)
     uint32_t *r = &e->rng;
     if (kind < 0 || kind >= NFM_KINDS) {
         /* Rhythm first: drums are drawn more often than the tonal kinds. */
-        NFM_DATA static const uint8_t weights[NFM_KINDS] = { 3, 3, 3, 4, 3, 2, 2, 1, 0 };
+        NFM_DATA static const uint8_t weights[NFM_KINDS] = { 3, 3, 3, 4, 3, 2, 2, 1, 0, 2, 1 };
         unsigned total = 0, pick;
         for (int k = 0; k < NFM_KINDS; ++k) total += weights[k];
         pick = rng_next(r) % total;
@@ -428,6 +570,8 @@ NFM_CODE void nfm_randomize(nfm_engine *e, int s, int kind)
                 sl->p[NFM_PITCH] = clamp01(e->slot[o].p[NFM_PITCH] + rng_range(r, -0.004f, 0.004f));
                 break;
             }
+    if (kind == NFM_KIND_RIDE) ride_family(sl, r);
+    if (kind == NFM_KIND_WIND) wind_family(sl, r, car);
     sl->kind = (int8_t)kind;
 }
 
@@ -631,7 +775,8 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     v->pitch_env = 1.0f;
     v->pitch_k = t60_coef(val[NFM_PITCH_DECAY], sr);
     v->att = 0.0f;
-    v->att_inc = 1.0f / (val[NFM_ATTACK] * sr + 1.0f);
+    v->att_hold = sl->attack > val[NFM_ATTACK];
+    v->att_inc = 1.0f / ((v->att_hold ? sl->attack : val[NFM_ATTACK]) * sr + 1.0f);
     v->noise = val[NFM_NOISE];
     v->noise_k = t60_coef(val[NFM_NOISE_DECAY], sr);
     v->ns1 = v->ns2 = 0.0f;
@@ -656,6 +801,35 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     v->fold = val[NFM_FOLD];
     v->crush = val[NFM_CRUSH];
     v->rumble = e->slot[s].kind == NFM_KIND_RUMBLE;
+    v->breath = e->slot[s].kind == NFM_KIND_WIND;
+    v->cym = e->slot[s].kind == NFM_KIND_RIDE;
+    if (v->cym) {
+        /* the 808's six squares (205.3, 304.4, 369.6, 522.7, 540, 800 Hz) as ratios, each but the
+         * lowest detuned by its parameter */
+        NFM_DATA static const float ratio[6] = { 1.0f, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f };
+        NFM_DATA static const uint8_t det[6] = { 0, NFM_RATIO1, NFM_RATIO2, NFM_RATIO3, NFM_RATIO4, NFM_FEEDBACK };
+        for (int k = 0; k < 6; ++k) {
+            float f = v->f0 * ratio[k] * (k ? 0.9f + 0.2f * clamp01(n[det[k]]) : 1.0f) * e->inv_sr;
+            v->c_ph[k] = rng_uni(&e->rng);
+            v->c_inc[k] = f > 0.45f ? 0.45f : f;
+        }
+        v->c_body = 1.0f;
+        v->c_bk = t60_fine(val[NFM_DECAY1], sr);
+        v->c_stick = clamp01(n[NFM_LEVEL2]) * 1.5f;
+        v->c_sk = t60_coef(val[NFM_DECAY2], sr);
+        v->c_att = 0.0f;
+        v->c_att_inc = 1.0f / ((sl->attack > val[NFM_ATTACK] ? sl->attack : val[NFM_ATTACK]) * sr + 1.0f);   /* (the track's Attack, if slower) */
+        v->c_noise = val[NFM_NOISE];
+        v->c_hpk = 1.0f - 6.2831853f * 300.0f * exp2_approx(3.3219281f * clamp01(n[NFM_NOISE_BAND])) * e->inv_sr;
+        v->c_hp = v->c_x1 = v->c_s1 = v->c_s2 = 0.0f;
+        v->c_fc = val[NFM_NOISE_COLOR];
+        v->c_fc1 = 1200.0f * exp2_approx(2.3219281f * clamp01(n[NFM_RES_SPREAD]));
+        if (v->c_fc1 > v->c_fc) v->c_fc1 = v->c_fc;
+        v->c_fck = t60_fine(val[NFM_RES_DECAY] * 6.9077553f / (float)CTL_STEP, sr);  /* (a time constant, per control step) */
+        v->noise = 0.0f;
+        v->bursts = 0;
+        for (int k = 0; k < NFM_OPS; ++k) v->env[k] = 0.0f;
+    }
     if (v->rumble) {
         /* its drive from the fold (Spike pushes both), 2.4..10; a high-pass a little under the note into
          * it (no sub to smear), a low-pass at 1.1 x the noise's colour after (none of the fizz), the
@@ -682,6 +856,14 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     } else if (e->slot[s].kind == NFM_KIND_KICK)
         for (int o = 0; o < NFM_VOICES; ++o)   /* the side-chain: a kick ducks the rumbles playing */
             if (e->voice[o].slot >= 0 && e->voice[o].rumble) e->voice[o].r_down = 1;
+    if (v->att_hold) {                            /* a slow Attack: held at full until it is in */
+        for (int k = 0; k < NFM_OPS; ++k) {
+            v->held_k[k] = v->env_k[k];
+            if (car & (1 << k)) v->env_k[k] = 1.0f;    /* (the modulators fall on: the tone moves under it) */
+        }
+        v->held_k[NFM_OPS] = v->noise_k;
+        v->noise_k = 1.0f;
+    }
     v->crush_rate = exp2_approx(-val[NFM_CRUSH] * 5.0f);
     v->crush_q = exp2_approx(14.0f - val[NFM_CRUSH] * 11.0f);
     v->crush_acc = 1.0f;
@@ -714,7 +896,7 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
             v->modes = (uint8_t)(m + 1);
         }
     }
-    v->res_mix = val[NFM_RES_MIX];
+    v->res_mix = v->cym ? 0.0f : val[NFM_RES_MIX];   /* (a ride's res parameters are its low-pass) */
     {
         float level = val[NFM_LEVEL] * vel_amp;
         float pan = val[NFM_PAN] * 0.25f;
@@ -986,7 +1168,6 @@ NFM_CODE uint32_t nfm_voice_age(const nfm_engine *e, int voice)
     return voice >= 0 && voice < NFM_VOICES ? e->voice[voice].age : 0;
 }
 
-#define CTL_STEP 8
 
 NFM_CODE NFM_HOT static void voice_control(nfm_engine *e, nfm_voice *v)
 {
@@ -1005,6 +1186,13 @@ NFM_CODE NFM_HOT static void voice_control(nfm_engine *e, nfm_voice *v)
         if (c) loud += v->env[k];
     }
 
+    if (v->cym) {   /* the low-pass closing, its coefficients for the next steps */
+        v->c_fc = v->c_fc1 + (v->c_fc - v->c_fc1) * v->c_fck;
+        v->c_g = svf_g(e, v->c_fc);
+        v->c_kg = 1.4142136f + v->c_g;
+        v->c_h = 1.0f / (1.0f + v->c_g * v->c_kg);
+        loud = v->c_body + v->c_stick;
+    }
     /* A voice ends when every source is silent and the rings have died. */
     if ((v->fading && v->fade < 1e-4f) ||
         (loud < 1e-4f && v->noise < 1e-4f && !v->bursts && v->peak < 3e-5f)) {
@@ -1021,7 +1209,8 @@ NFM_CODE NFM_HOT static void voice_control(nfm_engine *e, nfm_voice *v)
 /* One operator: sine of phase plus modulation, times its envelope (none when that is gone or off). */
 #define OP(k, m) (v->env[k] > NFM_GONE ? sin_cyc(v->ph[k] + (m)) * v->env[k] : 0.0f)
 
-NFM_CODE NFM_HOT static inline float voice_tick(const nfm_engine *e, nfm_voice *v, uint32_t *rng)
+/* The FM voice: noise, the four operators, the attack. */
+NFM_CODE NFM_HOT static inline float fm_tick(nfm_voice *v, uint32_t *rng)
 {
     /* Noise first: it is heard, and it can shake op 1's phase. */
     float nz = 0.0f;
@@ -1081,9 +1270,52 @@ NFM_CODE NFM_HOT static inline float voice_tick(const nfm_engine *e, nfm_voice *
 
     if (v->att < 1.0f) {
         v->att += v->att_inc;
-        if (v->att > 1.0f) v->att = 1.0f;
+        if (v->att >= 1.0f) {
+            v->att = 1.0f;
+            if (v->att_hold) {                    /* in: the decays let go */
+                v->att_hold = 0;
+                for (int k = 0; k < NFM_OPS; ++k) v->env_k[k] = v->held_k[k];
+                v->noise_k = v->held_k[NFM_OPS];
+            }
+        }
     }
-    float x = (out + nz) * v->att;
+    return v->breath ? out * v->att + nz : (out + nz) * v->att;
+}
+
+/* A ride: the six squares and the noise, high-passed, through the closing low-pass (k sqrt 2), at the
+ * stick's level and the body's (blooming in) */
+NFM_CODE NFM_HOT static inline float cym_tick(nfm_voice *v, uint32_t *rng)
+{
+    float sq = 0.0f;
+    for (int k = 0; k < 6; ++k) {
+        float ph = v->c_ph[k] + v->c_inc[k];
+        ph = ph >= 1.0f ? ph - 1.0f : ph;
+        v->c_ph[k] = ph;
+        sq += ph < 0.5f ? 1.0f : -1.0f;
+    }
+    float w = (float)(int32_t)rng_next(rng) * (1.0f / 2147483648.0f);
+    float x = sq * (1.0f / 6.0f) * (1.0f - v->c_noise) + w * v->c_noise * 1.7f;
+    float hp = v->c_hpk * (v->c_hp + x - v->c_x1);
+    v->c_x1 = x;
+    v->c_hp = hp;
+    float g = v->c_g, h = (hp - v->c_kg * v->c_s1 - v->c_s2) * v->c_h;
+    float bp = g * h + v->c_s1;
+    v->c_s1 = g * h + bp;
+    float lp = g * bp + v->c_s2;
+    v->c_s2 = g * bp + lp;
+    if (v->c_att < 1.0f) {
+        v->c_att += v->c_att_inc;
+        if (v->c_att > 1.0f) v->c_att = 1.0f;
+    }
+    float a = v->c_body * v->c_att + v->c_stick;
+    v->c_body *= v->c_bk;
+    v->c_stick *= v->c_sk;
+    return lp * a * 1.6f;
+}
+
+NFM_CODE NFM_HOT static inline float voice_tick(const nfm_engine *e, nfm_voice *v, uint32_t *rng)
+{
+    float x = v->cym ? cym_tick(v, rng) : fm_tick(v, rng);
 
     if (v->fold > 0.01f) {
         float folded = sin_cyc(x * (1.0f + v->fold * 6.0f) * 0.25f);

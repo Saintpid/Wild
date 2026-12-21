@@ -8,7 +8,10 @@
  *                  off (the acid line's: a note with an accent, plain, off); not if a knob turned meanwhile: held, KNOB 1 is the hit's velocity,
  *                  KNOB 2 its note. A track in triplets (the Rhythm page, HOME again: Grid): keys 1-12 its
  *                  12 steps, three to a beat; 13-16 none.
- *   LIVE mode      the white keys play the sounds: four keys a sound, each a step up the scale
+ *   LIVE mode      white 1-5 play the sounds (tracks 1-4, the 303); white 6-16 the effects on the whole
+ *                  mix while held: Repeat 1/16, Repeat 1/8, Roll 1/32, Reverse, Tape stop, Low-pass,
+ *                  High-pass, Gate, Crush, Echo, Wash (lit while on, Chaos's too); let go, it ends on the
+ *                  next 1/16 (the Controls page, KNOB 4: or 1/8, 1/4, the bar)
  *   black 1 / 2    the bar shown (and edited): one down / up, and it stays; both: follow the playhead
  *   black 3        the Master page (hi cut, lo cut, resonance, glue); again: back
  *   black 4        the preset list to load: a slot (SELECT, OCT-/+, PRESETS, a white key), black 4 again
@@ -69,7 +72,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {KT | T_GRID, KT | T_DYN, KT | T_RANDLEN, K_NONE},   /* HOME again: the steps, sixteenths or triplets; how soft;
                                                          * how many new patterns draw their own length */
     {KT | T_DEV, KT | T_PITCH, KT | T_LEVEL, KT | T_MUTE},   /* (Deviance here for every track: the 303's on EDIT's next page) */
-    {K_NONE, KT | T_STRESS, KT | T_SPIKE, KT | T_BLEED},
+    {KT | T_ATTACK, KT | T_STRESS, KT | T_SPIKE, KT | T_BLEED},   /* (Attack where Deviance was: it went to Track) */
     {KT | T_KIND, KT | T_FLUID, KT | T_TUNE, KT | T_LPF},
     {K_NONE, K_NONE, K_NONE, K_NONE},                /* (the acid line's only) */
     {KT | T_REVERB, KT | T_DELAY, KT | T_FILTER, KT | T_DRIVE},
@@ -83,7 +86,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO},
     {G_ACIDWAVES, K_NONE, K_NONE, K_NONE},           /* (G_SELMODE: kept in projects, unused since the banks) */
     {KT | T_RLEVEL, KT | T_RTAIL, KT | T_RCOLOR, KT | T_RDRIVE},
-    {G_SKNOB, G_AKNOB, G_PKNOB, K_NONE},
+    {G_SKNOB, G_AKNOB, G_PKNOB, G_PFXREL},           /* (FX release: when a let-go LIVE effect key ends) */
     {KT | T_RDUCK, KT | T_RWIDTH, KT | T_RMOTION, KT | T_RSEED},
     {KT | T_RMUTE, K_NONE, K_NONE, K_NONE},
     {G_SYNC, G_SWITCH, K_NONE, K_NONE},              /* EDIT again: how the banks change (for every bank) */
@@ -98,7 +101,7 @@ static const uint8_t BLACK_K[NBLACK] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 enum { BK_BARDN, BK_BARUP, BK_UNDO, BK_REDO, BK_MUTE1, BK_MUTE5 = BK_MUTE1 + 4, BK_PATTERN, BK_SOUND };
 enum { L_NONE, L_SAVE, L_LOAD };       /* the preset list open */
 enum { LA_NONE, LA_DELETE, LA_ERASE }; /* ...what it asks */
-static const int8_t LIVE_NOTE[4] = {0, 3, 7, 10};   /* LIVE: the four keys of a sound, up its scale */
+#define LIVE_SOUNDS 5                  /* LIVE: white 1-5 the sounds, from white 6 the effects (NE_PF_*) */
 
 /* colours: near black, grey ink, one colour per track; red is only the phrase's last bar */
 #define K_BG RGB(16, 16, 18)
@@ -157,6 +160,7 @@ static struct {
     uint8_t vis[PLAT_PRESETS], nvis;   /* ...the slots on the list (a song's parts are not), how many */
     uint8_t nfree;                     /* ...and the free ones (room for songs and their parts) */
     float meter[UI_TRACKS];
+    uint16_t perf_held;                /* LIVE: the effect keys down (NE_PF_* bits) */
     int8_t batt;                       /* the battery's % in the header (batt_shown), -1 none, 101 USB power */
 } ui;
 
@@ -427,7 +431,7 @@ _Static_assert(sizeof(undo_entry) + sizeof(project_t) + sizeof proj_auto + 3u <=
                "one full bank operation must fit undo");
 /* the values SEL's scenes and the banks never change: the tempo, the level, the Setup and Scene pages' */
 static const uint8_t SEL_KEEP[] = {G_TEMPO, G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                   G_SYNC, G_SWITCH};
+                                   G_SYNC, G_SWITCH, G_PFXREL};
 static int sel_kept(int g)
 {
     uint32_t i;
@@ -527,6 +531,20 @@ static int slow_knob(int k)
     return k == (KA | A_TUNE) || k == (KT | T_TUNE) || k == (KT | T_PITCH);
 }
 
+/* Kind's order on its knob: the drums, then the long and tonal ones, Gen last (the values are the
+ * engine's, new kinds at its end so saved projects keep theirs) */
+static const uint8_t KIND_ORDER[NFM_KINDS] = {NFM_KIND_KICK, NFM_KIND_SNARE, NFM_KIND_HAT, NFM_KIND_PERC,
+    NFM_KIND_CLICK, NFM_KIND_METAL, NFM_KIND_CLAP, NFM_KIND_RUMBLE, NFM_KIND_RIDE, NFM_KIND_WIND, NFM_KIND_GEN};
+static int kind_turn(int v, int32_t e)
+{
+    int i = 0;
+    while (i < NFM_KINDS - 1 && KIND_ORDER[i] != v)
+        i++;
+    i += (int)e;
+    i = i < 0 ? 0 : i > NFM_KINDS - 1 ? NFM_KINDS - 1 : i;
+    return KIND_ORDER[i];
+}
+
 static int auto_touch(int k, int t);
 static void rec_press(void);
 static void auto_finish_all(void);
@@ -552,6 +570,10 @@ static void turn(int role, int k, int32_t e)
         e /= 2;
     } else
         e = accel(role, e, p->hi - p->lo);
+    if (e && k == (KT | T_KIND)) {                   /* the kinds in the knob's own order */
+        knob_set(k, kind_turn(kval(k), e));
+        e = 0;
+    }
     if (e && (k == (KT | T_HITFILL) || k == (KA | A_NOTES)))
         density_jump(k == (KA | A_NOTES) ? NE_ACID : dtrack());
     if (e)
@@ -625,7 +647,15 @@ static void white_down(int w)
         return;
     }
     if (ui.live) {
-        ne_hit(w >> 2, 112, LIVE_NOTE[w & 3]);
+        if (w < LIVE_SOUNDS) {
+            ne_hit(w < NE_TRACKS ? w : NE_ACID, 112, 0);
+        } else if (w - LIVE_SOUNDS < NE_PFX) {
+            char b[16] = "ENDS ON ";               /* (when let go) */
+            ne_param_text(G_PFXREL, proj.g[G_PFXREL], b + 8);
+            ne_perf(w - LIVE_SOUNDS, 1);
+            ui.perf_held |= (uint16_t)(1u << (w - LIVE_SOUNDS));
+            say(ne_perf_name(w - LIVE_SOUNDS), b);
+        }
         return;
     }
     if (w >= tbar(t)) {
@@ -661,9 +691,20 @@ static void white_down(int w)
     }
 }
 
+/* LIVE: the effect keys let go (all: leaving LIVE) */
+static void perf_up(uint16_t m)
+{
+    int f;
+    for (f = 0; f < NE_PFX; f++)
+        if ((ui.perf_held & m) >> f & 1u)
+            ne_perf(f, 0);
+    ui.perf_held &= (uint16_t)~m;
+}
 static void white_up(int w)
 {
     int t = ui.track;
+    if (w >= LIVE_SOUNDS && w - LIVE_SOUNDS < NE_PFX)
+        perf_up((uint16_t)(1u << (w - LIVE_SOUNDS)));   /* (whatever the mode now: a held one ends) */
     if (ui.live || ui.list || ui.held_step < 0 || ui.held_step % tbar(t) != w)
         return;
     if (ui.held_was_on && !ui.held_edited) {       /* a strength down: strong, soft, off (acid: accent, plain, off) */
@@ -1030,6 +1071,31 @@ static void say_bar(int b)
     say(s, "SHOWN");
 }
 
+/* a track's mute: on (1), off (0) or the other way (-1); a mute key, MIDI too */
+static void mute_set(int m, int on)
+{
+    char a[8] = {'T', 'R', 'A', 'C', 'K', ' ', (char)('1' + m), 0};
+    int was = m == NE_ACID ? proj.a[A_MUTE] : proj.t[m][T_MUTE];
+    if (sc_chance()) {                               /* in a scene by chance: the original's mutes */
+        sc_was[m][0] = (int16_t)(on < 0 ? !sc_was[m][0] : on);
+        say(a, sc_was[m][0] ? "MUTED AFTER" : "ON AFTER");
+        return;
+    }
+    if (on < 0)
+        on = !was;
+    else if (on == was)
+        return;
+    /* (recorded like its knob: REC on and playing, a lane of its mutes; REC held, that lane erased) */
+    if (auto_touch(m == NE_ACID ? KA | A_MUTE : KT | T_MUTE, m == NE_ACID ? 0 : m))
+        return;
+    undo_mark(0);
+    if (m == NE_ACID)
+        knob_set(KA | A_MUTE, on);
+    else
+        tpar_set(m, T_MUTE, on);
+    say(a, on ? "MUTED" : "ON");                     /* (the track stays: SEL + the key selects) */
+}
+
 static void black_down(int b)
 {
     int t = ui.track;
@@ -1059,31 +1125,13 @@ static void black_down(int b)
     }
     if (b >= BK_MUTE1 && b <= BK_MUTE5) {
         int m = b - BK_MUTE1;
-        char a[8] = {'T', 'R', 'A', 'C', 'K', ' ', (char)('1' + m), 0};
         if ((ui.bank_select || sel_held()) && !ui.list) {   /* SEL (tapped or held): the track, a quick jump */
             ui.bank_select = 0;
             ui.btn_used |= 1u << B_SEL;
             select_track(m);
             return;
         }
-        if (sc_chance()) {                           /* in a scene by chance: the original's mutes */
-            sc_was[m][0] = (int16_t)!sc_was[m][0];
-            say(a, sc_was[m][0] ? "MUTED AFTER" : "ON AFTER");
-            return;
-        }
-        /* (recorded like its knob: REC on and playing, a lane of its mutes; REC held, that lane erased) */
-        if (auto_touch(m == NE_ACID ? KA | A_MUTE : KT | T_MUTE, m == NE_ACID ? 0 : m))
-            return;
-        undo_mark(0);
-        if (m == NE_ACID)
-            knob_set(KA | A_MUTE, !proj.a[A_MUTE]);
-        else
-            tpar_set(m, T_MUTE, !proj.t[m][T_MUTE]);
-        if (!(m == NE_ACID ? proj.a[A_MUTE] : proj.t[m][T_MUTE])) {
-            say(a, "ON");                            /* (the track stays: SEL + the key selects) */
-        } else {
-            say(a, "MUTED");
-        }
+        mute_set(m, -1);
     } else if ((b == BK_PATTERN || b == BK_SOUND) && (ui.btn >> B_GLO & 1u)) {
         ui.btn_used |= 1u << B_GLO;                  /* GLO held: every track (GLO keeps its page) */
         undo_mark(0);
@@ -1482,6 +1530,7 @@ static void button(int b)
     case B_SEQ:
         ui.live = !ui.live;
         ui.held_step = -1;
+        perf_up(0xFFFFu);
         say("MODE", ui.live ? "LIVE" : "SEQ");
         break;
     case B_OCTDN: select_track(ui.track - 1); break;
@@ -1514,16 +1563,20 @@ static void button(int b)
 
 /* ------------------------------------------------------------- MIDI --- */
 /* Notes follow nseq's map: C1 D1.. (36..40) a new pattern for track 1..5, C2 (48) for all, C3..C5
- * (60..84) the root of the pitched tracks and the acid line. Controllers (as n001se in FM1 Open):
+ * (60..84) the root of the pitched tracks and the acid line; below, the live set's: C-1..G-1 (12..19) bank
+ * 1..8 (as SEL + a white key, on its Switch; an empty one is not made), C0..E0 (24..28) track 1..5's mute
+ * on / off. Controllers (as n001se in FM1 Open):
  * 102..106 the sounds' macros (all tracks), 107 108 chaos and motion, 109..112 filter, drive, delay,
  * reverb, 113 swing, 114 loose, 115 max hits, 7 / 116 level, 117 new sounds (all), 118 new patterns
- * (all), 74 / 71 the acid line's cutoff / resonance, 120 / 123 stop. */
+ * (all), 74 / 71 the acid line's cutoff / resonance, 80..84 track 1..5 muted (64 and up) or not,
+ * 120 / 123 stop. */
 static void midi_cc(uint32_t cc, uint32_t v)
 {
     static const uint8_t MAC[5] = {T_DEV, T_STRESS, T_SPIKE, T_BLEED, T_FLUID};
     static const uint8_t FXG[4] = {G_FILTER, G_DRIVE, G_DELAY, G_REVERB};
     int pc = (int)(v * 100u / 127u), t;
-    undo_mark(3u << 24 | cc);
+    if (cc < 80u || cc > 84u)
+        undo_mark(3u << 24 | cc);                 /* (a mute: its own) */
     if (cc >= 102u && cc <= 106u) {
         for (t = 0; t < NE_TRACKS; t++)
             tpar_set(t, MAC[cc - 102u], pc);
@@ -1544,6 +1597,8 @@ static void midi_cc(uint32_t cc, uint32_t v)
         ne_generate(-1);
         auto_new_pattern(-1);
         mark_dirty();
+    } else if (cc >= 80u && cc <= 84u) {
+        mute_set((int)cc - 80, v >= 64u);
     } else if (cc == 74u || cc == 71u) {
         knob_set(KA | (cc == 74u ? A_CUTOFF : A_RESO), pc);
     } else if (cc == 120u || cc == 123u) {
@@ -1560,11 +1615,24 @@ static void midi_in(void)
             ne_clock(st == 0xF8u ? NE_CLK_TICK : st == 0xFAu ? NE_CLK_START : st == 0xFBu ? NE_CLK_CONTINUE : NE_CLK_STOP);
             continue;
         }
+        if (st == 0xF2u) {                                  /* Song Position: where Continue starts */
+            ne_song_pos((int)(d1 | d2 << 7));
+            continue;
+        }
         if (st >= 0xF0u)
             continue;                                       /* sysex and the rest: not ours */
         if (proj.g[G_MIDICH] && (st & 0x0Fu) + 1u != (uint32_t)proj.g[G_MIDICH])
             continue;
-        if (type == 0x90u && d2) {
+        if (type == 0x90u && d2 && d1 >= 12u && d1 <= 19u) {
+            int n = (int)d1 - 12;                    /* C-1..G-1: bank 1..8 */
+            ui.list = L_NONE;
+            if (n == proj.bank || proj_bank_has(n))
+                bank_go(n, 0);
+            else
+                say_bank(0, n, "EMPTY");
+        } else if (type == 0x90u && d2 && d1 >= 24u && d1 <= 28u) {
+            mute_set((int)d1 - 24, -1);              /* C0..E0: track 1..5's mute */
+        } else if (type == 0x90u && d2) {
             if (d1 >= 36u && d1 <= 48u)
                 undo_mark(0);
             ne_midi_note((int)d1, (int)d2);
@@ -1817,7 +1885,7 @@ static int auto_ok(int k)
 {
     static const uint8_t NOT_T[] = {T_BARS, T_RANDLEN, T_KIND, T_GRID, T_HITLESS, T_HITFILL, T_RSEED}, NOT_A[] = {A_BARS, A_GRID, A_NOTES},
                          NOT_G[] = {G_TEMPO, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                           G_SYNC, G_SWITCH};
+                                           G_SYNC, G_SWITCH, G_PFXREL};
     const uint8_t *no = k & KT ? NOT_T : k & KA ? NOT_A : NOT_G;
     uint32_t n = k & KT ? sizeof NOT_T : k & KA ? sizeof NOT_A : sizeof NOT_G, i;
     for (i = 0; i < n; i++)
@@ -2219,6 +2287,36 @@ static int32_t cell_x(int bar, int s)
     return bar == NE_BAR ? GRID_X + s * CELL_W + s / 4 : GRID_X + s / 3 * (4 * CELL_W + 1) + s % 3 * 4 * CELL_W / 3;
 }
 
+/* a track's second line: "2b", or the steps when the length is not whole bars, "3" after in triplets; R / D:
+ * it owns the reverb / delay; B: past Drift's effects. (Its foot reaches a little into the row below.) */
+static void draw_marks(int t, int32_t y)
+{
+    char b[12];
+    int32_t x;
+    int len = tlen(t), nb = tbar(t);
+    if (len % nb) {
+        itoa_u((uint32_t)len, b);
+        s_cpy(b + s_len(b), "st");
+    } else {
+        itoa_u((uint32_t)track_bars(t), b);
+        s_cpy(b + s_len(b), "b");
+    }
+    if (nb != NE_BAR)
+        s_cpy(b + s_len(b), " 3");
+    x = cv_text(13, y + 10, &FONT_XS, b, K_DIM);
+    if (tsend(t, 0))
+        x = cv_text(x + 4, y + 10, &FONT_XS, "R", K_ACC);
+    if (tsend(t, 1))
+        x = cv_text(x + 4, y + 10, &FONT_XS, "D", K_ACC);
+    if (tbypass(t))
+        cv_text(x + 4, y + 10, &FONT_XS, "B", K_TEXT);
+}
+static uint32_t marks_hash(int t)
+{
+    return (uint32_t)tlen(t) | (uint32_t)tbar(t) << 16 | (uint32_t)tsend(t, 0) << 24 | (uint32_t)tsend(t, 1) << 25 |
+           (uint32_t)tbypass(t) << 26;
+}
+
 /* one track: its name, its bar of 16 steps (12 in triplets; the bar shown, for the selected track; the
  * bar it plays, for the others), the playhead */
 static void draw_track(int t, int32_t y)
@@ -2243,27 +2341,7 @@ static void draw_track(int t, int32_t y)
     name[1] = ' ';
     s_cpy(name + 2, tname(t));
     cv_text(13, y, &FONT_XS, name, muted ? K_DIM : sel ? K_TEXT : mix(K_TEXT, K_DIM, 8));
-    {   /* "2b", or the steps when the length is not whole bars, "3" after in triplets; R / D: it owns
-         * the reverb / delay */
-        char b[12];
-        int32_t x;
-        if (len % nb) {
-            itoa_u((uint32_t)len, b);
-            s_cpy(b + s_len(b), "st");
-        } else {
-            itoa_u((uint32_t)track_bars(t), b);
-            s_cpy(b + s_len(b), "b");
-        }
-        if (nb != NE_BAR)
-            s_cpy(b + s_len(b), " 3");
-        x = cv_text(13, y + 10, &FONT_XS, b, K_DIM);
-        if (tsend(t, 0))
-            x = cv_text(x + 4, y + 10, &FONT_XS, "R", K_ACC);
-        if (tsend(t, 1))
-            x = cv_text(x + 4, y + 10, &FONT_XS, "D", K_ACC);
-        if (tbypass(t))                              /* B: past Drift's effects */
-            cv_text(x + 4, y + 10, &FONT_XS, "B", K_TEXT);
-    }
+    draw_marks(t, y);
     for (s = 0; s < nb; s++) {
         int st = bar * nb + s;
         int32_t x = cell_x(nb, s);
@@ -2447,55 +2525,93 @@ static void draw_overlay(uint32_t ba, uint32_t pa)
     }
 }
 
-static void draw_grid(void)
+/* what a track's row shows, as a hash: its steps, the bar it shows, its playhead, its meter, its name and
+ * marks, selected or not */
+static uint32_t row_hash(int t)
 {
-    uint32_t ba = beat_alpha(), pa = pop_alpha();
-    uint32_t h = hash(2166136261u, ui.track | (uint32_t)shown_bar() << 4 | (uint32_t)playing() << 8 |
-                                       (uint32_t)phrase_step() << 9);
-    int t, s;
-    h = hash(h, ba >> 3 | (uint32_t)ui.beat << 8 | (pa >> 3) << 20);
-    if (pa)
-        for (s = 0; s < 16; s++)
-            h = hash(h, (uint32_t)(uint8_t)ui.pop[0][s] | (uint32_t)(uint8_t)ui.pop[1][s] << 8);
-    {
+    int s, sel = t == ui.track;
+    uint32_t h = hash(2166136261u, (uint32_t)t | (uint32_t)sel << 3 | (uint32_t)tmuted(t) << 4 |
+                                       (uint32_t)(uint8_t)(sel ? shown_bar() : play_bar(t)) << 8 |
+                                       (uint32_t)(uint16_t)play_step(t) << 16);
+    h = hash(h, (uint32_t)(ui.meter[t] * 15.0f) | (uint32_t)tsend(t, 0) << 8 | (uint32_t)tsend(t, 1) << 9 |
+                    (uint32_t)tbypass(t) << 10 | (uint32_t)tbar(t) << 11 | (uint32_t)tlen(t) << 16);
+    if (t == NE_ACID) {
         const nacid *ac = ne_acid();
-        h = hash(h, (uint32_t)(uint16_t)ac->last | (uint32_t)ac->length << 16 | (uint32_t)proj.a[A_MUTE] << 24 |
-                        (uint32_t)(ui.meter[NE_ACID] * 15.0f) << 25 | (uint32_t)(ac->bar != NE_BAR) << 31);
-        h = hash(h, (uint32_t)proj.a[A_DRIFT]);
         for (s = 0; s < ac->length; s++)
             if (ac->step[s].flags)
                 h = hash(h, (uint32_t)s | (uint32_t)ac->step[s].flags << 8 | (uint32_t)(uint8_t)ac->step[s].note << 16);
-    }
-    for (t = 0; t < NE_TRACKS; t++) {
+    } else {
         const nseq_track *tr = trk(t);
-        for (int p=T_RLEVEL;p<T_NPARAMS;++p) h=hash(h,(uint32_t)proj.t[t][p]);
-        h = hash(h, (uint32_t)tr->last | (uint32_t)tr->length << 16 | (uint32_t)tr->mute << 24 |
-                        (uint32_t)(ne_fm()->slot[t].kind & 7) << 25);
-        h = hash(h, (uint32_t)(ui.meter[t] * 15.0f) | (uint32_t)tsend(t, 0) << 8 | (uint32_t)tsend(t, 1) << 9 |
-                        (uint32_t)tr->triplet << 10 | (uint32_t)tbypass(t) << 11);
+        int p;
+        for (p = T_RLEVEL; p < T_NPARAMS; ++p)
+            h = hash(h, (uint32_t)proj.t[t][p]);
+        h = hash(h, (uint32_t)(ne_fm()->slot[t].kind & 15));
         for (s = 0; s < tr->length; s++)
             if (tr->step[s].on)
                 h = hash(h, (uint32_t)s | (uint32_t)tr->step[s].vel << 8 | (uint32_t)(uint8_t)tr->step[s].note << 16);
     }
+    return h;
+}
+
+/* the foot: the bar numbers (the one shown, locked or not) and the phrase */
+static void draw_foot(void)
+{
+    int b, bars = track_bars(ui.track), sb = shown_bar();
+    for (b = 0; b < 8; b++) {
+        char d[2] = {(char)('1' + b), 0};
+        int32_t x = PH_X + b * PH_W;
+        text_c(x + (PH_W - 3) / 2, 110, &FONT_XS, d, b >= bars ? K_LINE : b == sb ? K_TEXT : K_DIM);
+        if (b == sb && ui.bar_lock)
+            cv_rect(x + (PH_W - 3) / 2 - 5, 124, 10, 1, K_TEXT);
+    }
+    draw_phrase(130);
+}
+
+/* The tracks in bands, each its own small canvas, drawn and sent only when what it shows changed: a
+ * row of a track, its meter's fall, the playhead, the foot. A band is drawn once (no strips) into the
+ * half of the canvas the last band is not sending. The counted beat and a knob's box lie over all of
+ * them: while one shows, every band it covers is drawn with it. */
+#define GRID_BANDS (UI_TRACKS + 1)
+static const uint8_t BAND_Y[GRID_BANDS + 1] = {0, 23, 44, 65, 86, 108, MAIN_H};
+static uint32_t band_sig[GRID_BANDS], grid_sig;
+_Static_assert(240u * 36u <= CV_MAX / 2u, "a band fits half the canvas");
+static void draw_grid(void)
+{
+    uint32_t ba = beat_alpha() & ~7u, pa = pop_alpha() & ~7u, ov = 0, h, bh[GRID_BANDS];
+    int b, s;                                        /* (the fades in steps of 8: every band drawn alike) */
+    if (ba || pa) {                                  /* (the overlay: on every band) */
+        ov = hash(hash(hash(2166136261u, ba), pa), (uint32_t)(uint16_t)ui.beat);
+        if (pa)
+            for (s = 0; s < 16; s++)
+                ov = hash(ov, (uint32_t)(uint8_t)ui.pop[0][s] | (uint32_t)(uint8_t)ui.pop[1][s] << 8);
+    }
+    for (b = 0; b < UI_TRACKS; b++)
+        bh[b] = hash(hash(row_hash(b), ov), b ? marks_hash(b - 1) : 0u);
+    bh[UI_TRACKS] = hash(hash(hash(ov, (uint32_t)track_bars(ui.track) | (uint32_t)(uint8_t)shown_bar() << 8 |
+                                           (uint32_t)ui.bar_lock << 16), (uint32_t)phrase_step()), marks_hash(UI_TRACKS - 1));
+    for (h = 2166136261u, b = 0; b < GRID_BANDS; b++)
+        h = hash(h, bh[b]);
     if (h == ui.sig[1])
         return;
-    ui.sig[1] = h;
-    cv_begin(240, MAIN_H, K_BG);
-    do {
-        for (t=0;t<UI_TRACKS;++t) draw_track(t,2+t*ROW_H);
-        {   /* the bar numbers over the phrase, for the black keys: the one shown outlined */
-            int b, bars = track_bars(ui.track), sb = shown_bar();
-            for (b = 0; b < 8; b++) {
-                char d[2] = {(char)('1' + b), 0};
-                int32_t x = PH_X + b * PH_W;
-                text_c(x + (PH_W - 3) / 2, 110, &FONT_XS, d, b >= bars ? K_LINE : b == sb ? K_TEXT : K_DIM);
-                if (b == sb && ui.bar_lock)
-                    cv_rect(x + (PH_W - 3) / 2 - 5, 124, 10, 1, K_TEXT);
-            }
-        }
-        draw_phrase(130);
+    if (ui.sig[1] != grid_sig)                       /* (something else was there: all of it) */
+        memset(band_sig, 0, sizeof band_sig);
+    ui.sig[1] = grid_sig = h;
+    for (b = 0; b < GRID_BANDS; b++) {
+        int32_t y0 = BAND_Y[b];
+        if (bh[b] == band_sig[b])
+            continue;
+        band_sig[b] = bh[b];
+        cv_begin_half(240, (uint32_t)(BAND_Y[b + 1] - y0), K_BG);
+        cv_oy = -y0;                                 /* (drawn where it is on the whole) */
+        if (b)                                       /* (the foot of the row above, as before this one) */
+            draw_marks(b - 1, 2 + (b - 1) * ROW_H);
+        if (b < UI_TRACKS)
+            draw_track(b, 2 + b * ROW_H);
+        else
+            draw_foot();
         draw_overlay(ba, pa);
-    } while (cv_pass(0, MAIN_Y));
+        cv_blit(0, (uint32_t)(MAIN_Y + y0));
+    }
 }
 
 static void draw_main(void)
@@ -2579,9 +2695,12 @@ static void leds(void)
                 d |= 1u << WHITE_K[i];
         d |= 1u << WHITE_K[BANK_CHANCE];
     } else if (ui.live) {
-        for (i = 0; i < NWHITE; i++)
-            if (ui.meter[i >> 2] > 0.15f)
+        for (i = 0; i < LIVE_SOUNDS; i++)            /* the sounds: dim as they play */
+            if (ui.meter[i] > 0.15f)
                 d |= 1u << WHITE_K[i];
+        for (i = 0; i < NE_PFX; i++)                 /* the effects: lit while on (Chaos's too) */
+            if (ne_perf_on >> i & 1u)
+                k |= 1u << WHITE_K[LIVE_SOUNDS + i];
     } else {
         for (i = 0; i < NWHITE && (int)i < tbar(t); i++) {   /* (triplets: keys 13-16 dark) */
             int s = sb * tbar(t) + (int)i, on = step_on(t, s);
