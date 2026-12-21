@@ -531,6 +531,20 @@ static int slow_knob(int k)
     return k == (KA | A_TUNE) || k == (KT | T_TUNE) || k == (KT | T_PITCH);
 }
 
+/* Kind's order on its knob: the drums, then the long and tonal ones, Gen last (the values are the
+ * engine's, new kinds at its end so saved projects keep theirs) */
+static const uint8_t KIND_ORDER[NFM_KINDS] = {NFM_KIND_KICK, NFM_KIND_SNARE, NFM_KIND_HAT, NFM_KIND_PERC,
+    NFM_KIND_CLICK, NFM_KIND_METAL, NFM_KIND_CLAP, NFM_KIND_RUMBLE, NFM_KIND_RIDE, NFM_KIND_WIND, NFM_KIND_GEN};
+static int kind_turn(int v, int32_t e)
+{
+    int i = 0;
+    while (i < NFM_KINDS - 1 && KIND_ORDER[i] != v)
+        i++;
+    i += (int)e;
+    i = i < 0 ? 0 : i > NFM_KINDS - 1 ? NFM_KINDS - 1 : i;
+    return KIND_ORDER[i];
+}
+
 static int auto_touch(int k, int t);
 static void rec_press(void);
 static void auto_finish_all(void);
@@ -556,6 +570,10 @@ static void turn(int role, int k, int32_t e)
         e /= 2;
     } else
         e = accel(role, e, p->hi - p->lo);
+    if (e && k == (KT | T_KIND)) {                   /* the kinds in the knob's own order */
+        knob_set(k, kind_turn(kval(k), e));
+        e = 0;
+    }
     if (e && (k == (KT | T_HITFILL) || k == (KA | A_NOTES)))
         density_jump(k == (KA | A_NOTES) ? NE_ACID : dtrack());
     if (e)
@@ -2527,7 +2545,7 @@ static uint32_t row_hash(int t)
         int p;
         for (p = T_RLEVEL; p < T_NPARAMS; ++p)
             h = hash(h, (uint32_t)proj.t[t][p]);
-        h = hash(h, (uint32_t)(ne_fm()->slot[t].kind & 7));
+        h = hash(h, (uint32_t)(ne_fm()->slot[t].kind & 15));
         for (s = 0; s < tr->length; s++)
             if (tr->step[s].on)
                 h = hash(h, (uint32_t)s | (uint32_t)tr->step[s].vel << 8 | (uint32_t)(uint8_t)tr->step[s].note << 16);

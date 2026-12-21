@@ -107,6 +107,8 @@ enum nfm_kind {
     NFM_KIND_CLAP,    /* hand claps: a few quick bursts of noise, then its tail */
     NFM_KIND_RUMBLE,  /* techno rumble: a kick's tail, smeared, driven and kept low, ducked by the kicks */
     NFM_KIND_GEN,     /* not an FM voice: the track plays ngen (n001se.c), its steps as energy; never drawn */
+    NFM_KIND_RIDE,    /* rides and cymbals: a long metallic wash with a ping, now and then a bell or a crash */
+    NFM_KIND_WIND,    /* the start of a blown note: breath, a chiff, the tone swelling in (flute, reed or brass) */
     NFM_KINDS
 };
 
@@ -224,6 +226,7 @@ typedef struct {
     float clap_amp, clap_k;
     /* a rumble: high-passed into its own drive, low-passed after, the sub held off, ducked by a kick */
     uint8_t rumble, r_down;   /* r_down: a kick came, the duck falls */
+    uint8_t breath;           /* a wind: the noise (the breath) comes at once, only the tone swells in */
     float r_pre, r_comp, r_hpk, r_hp, r_x1, r_g, r_kg, r_h, r_s1, r_s2, r_dc, r_dck, r_duck, r_duck_k;
     float fold, crush, crush_rate, crush_acc, crush_hold, crush_q;
     float fade, fade_k;
@@ -303,6 +306,10 @@ void nfm_randomize(nfm_engine *e, int slot, int kind);
 void nfm_mutate(nfm_engine *e, int slot, float amount);
 /* One step of the base patch's own random walk, sigma per parameter (normalised): it goes and stays. */
 void nfm_wander(nfm_engine *e, int slot, float sigma);
+/* The base patch's pitch in Hz, and moved by semitones with what follows it (the noise's colour, the
+ * resonator): a wind put in the 303's key. */
+float nfm_pitch_hz(const nfm_engine *e, int slot);
+void nfm_retune(nfm_engine *e, int slot, float semitones);
 int nfm_slot_kind(const nfm_engine *e, int slot);
 
 /* Play slot. velocity 0..1, transpose in semitones (0 for drums).

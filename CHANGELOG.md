@@ -5,6 +5,22 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.62
+
+Firmware identity FM-1_896. Two new kinds of sound for the drum tracks: Ride and Wind.
+
+- **Ride:** rides and cymbals for fast techno. A bright metallic wash that rings on for about a second
+  with the stick's ping on top. Most new Ride sounds are a ride; about one in four is a ride bell (the
+  cup: clearer, less wash) and about one in six a crash. Its new patterns sit on the eighths, mostly
+  the off-beats.
+- **Wind:** the first moment of a blown note, as on a flute, a clarinet or a horn: a breath of air at
+  once, a short "chiff" from just above the note, and the tone swelling in, then gone. Each new sound
+  is a flute (soft, airy), a reed (hollow, like a clarinet) or brass (brighter, a little buzz). It is
+  tuned to the 303's key when you make it (the 303's root and Tune), and Pitch plays notes from there.
+- On the Kind knob (the Tone page, KNOB 1) they come after Rumble: Kick, Snare, Hat, Perc, Click,
+  Metal, Clap, Rumble, Ride, Wind, Gen. Gen is still last, two steps further on.
+- Saved projects load as before.
+
 ## 0.3.61
 
 Firmware identity FM-1_895. No clicks when the effects change.

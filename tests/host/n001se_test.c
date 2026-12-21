@@ -61,8 +61,8 @@ int main(int argc, char **argv)
     static ne_state_t a, b;
     ne_init();
     /* every kind, many times: a sound that blows up or stays silent fails (Gen: below) */
-    for (k = 0; k < NFM_KIND_GEN; k++)
-        for (i = 0; i < 20; i++) {
+    for (k = 0; k < NFM_KINDS; k++)
+        for (i = 0; i < 20 && k != NFM_KIND_GEN; i++) {
             ne_new_sound(0, k);
             ne_hit(0, 127, 0);
             pk = render(40, 0);
@@ -91,6 +91,71 @@ int main(int argc, char **argv)
             bursts_ok += ups >= 3 && ups <= 4;
         }
         CHECK(bursts_ok == 20, "clap: %d of 20 draws with 3-4 bursts", bursts_ok);
+    }
+    /* a ride: bright (most of it up high: its first differences' energy a large share, as a hat's) and
+     * long (still there half a second on, where a hat is gone); every draw. A wind: its breath at once
+     * (the first 1.5 ms already over 2 % of its loudest: only the tone swells in, over its attack) */
+    {
+        static nfm_engine we;
+        static float wl[64], wr[64];
+        int d, bright_ok = 0, long_ok = 0, breath_ok = 0;
+        nfm_init(&we, NE_SR, 11u);
+        for (d = 0; d < 20; d++) {
+            int j, i;
+            float e0 = 0.0f, dd = 0.0f, e1 = 0.0f, x0 = 0.0f, late = 0.0f, mx = 0.0f;
+            nfm_randomize(&we, 0, NFM_KIND_RIDE);
+            nfm_trigger(&we, 0, 1.0f, 0.0f);
+            for (j = 0; j < (int)(0.5f * NE_SR) / 64; j++) {
+                nfm_render(&we, wl, wr, 64);
+                for (i = 0; i < 64; i++) {
+                    float y = wl[i] + wr[i];
+                    if (j < (int)(0.05f * NE_SR) / 64) e0 += y * y;
+                    else if (j < (int)(0.3f * NE_SR) / 64) { dd += (y - x0) * (y - x0); e1 += y * y; }
+                    else if (j >= (int)(0.45f * NE_SR) / 64) late += y * y;
+                    x0 = y;
+                }
+            }
+            bright_ok += dd > e1 * 0.12f;          /* (a 3 kHz sine: 0.18; a hat 1 and up) */
+            long_ok += late > e0 * 1e-4f;
+            nfm_stop_all(&we);
+            for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
+            nfm_randomize(&we, 0, NFM_KIND_WIND);
+            nfm_trigger(&we, 0, 1.0f, 0.0f);
+            e0 = 0.0f;
+            for (j = 0; j < (int)(0.1f * NE_SR) / 64; j++) {
+                float e = 0.0f;
+                nfm_render(&we, wl, wr, 64);
+                for (i = 0; i < 64; i++) e += (wl[i] + wr[i]) * (wl[i] + wr[i]);
+                if (j == 0) e0 = e;
+                if (e > mx) mx = e;
+            }
+            breath_ok += e0 > mx * 0.02f;          /* (swelling in with the tone: 1 of 20 draws) */
+            nfm_stop_all(&we);
+            for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
+        }
+        CHECK(bright_ok == 20, "ride: %d of 20 draws bright", bright_ok);
+        CHECK(long_ok == 20, "ride: %d of 20 draws still ringing at 0.45 s", long_ok);
+        CHECK(breath_ok >= 10, "wind: %d of 20 draws with the breath at once", breath_ok);   /* (brass: less of it) */
+    }
+    /* a wind is drawn onto the 303's key (its root and Tune): the note's pitch class, whatever Tune */
+    {
+        int tu, ok = 0, n = 0;
+        for (tu = -7; tu <= 7; tu += 2) {
+            ne_aset(A_TUNE, tu);
+            ne_new_sound(1, NFM_KIND_WIND);
+            render(1, 0);
+            {   /* the nearest of the semitones up from C2, and how near (a semitone: 1.0595) */
+                float hz = nfm_pitch_hz(ne_fm(), 1), f = 65.406f, r;
+                int note = 0, want = ((tu % 12) + 12) % 12;
+                while (f * 1.0293022f < hz)          /* (a quarter tone up) */
+                    f *= 1.0594631f, note++;
+                r = hz / f;
+                ok += note % 12 == want && r > 0.997f && r < 1.003f;
+                n++;
+            }
+        }
+        ne_aset(A_TUNE, 0);
+        CHECK(ok == n, "wind: %d of %d new sounds on the 303's key", ok, n);
     }
     /* a rumble: low (next to no highs: its low-pass, below 900 Hz), at the kick's
      * pitch, and ducked by a kick, whichever of the two a step plays first */

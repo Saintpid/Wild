@@ -10,7 +10,7 @@ expect track 3
 tap ENV
 tap ENV
 expect view 4
-spin K1 5
+spin K1 7
 expect tpar6 8
 expect gen -1
 tapkey b10
@@ -72,7 +72,7 @@ expect track 2
 tap ENV
 tap ENV
 expect view 4
-spin K1 6
+spin K1 8
 expect tpar6 8
 tapkey b10
 wait 50

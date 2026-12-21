@@ -185,7 +185,7 @@ const ne_param_t *ne_param_info(int i)
 const ne_param_t *ne_tparam_info(int i) { return &TP[(unsigned)i < T_NPARAMS ? i : 0]; }
 int ne_tparam_def(int t, int i) { return i >= T_RLEVEL && i < T_NPARAMS ? TP[i].def : T_DEF[t & 3][(unsigned)i < T_NPARAMS ? i : 0]; }
 
-static const char *const KIND_NAME[NFM_KINDS] = {"Kick", "Snare", "Hat", "Perc", "Click", "Metal", "Clap", "Rumble", "Gen"};
+static const char *const KIND_NAME[NFM_KINDS] = {"Kick", "Snare", "Hat", "Perc", "Click", "Metal", "Clap", "Rumble", "Gen", "Ride", "Wind"};
 const char *ne_kind_name(int k) { return (unsigned)k < NFM_KINDS ? KIND_NAME[k] : "?"; }
 
 static void itoa_s(int v, char *b)
@@ -1610,6 +1610,22 @@ NFM_HOT static void acid_render(void *ctx, float *l, float *r, float *rev, float
     }
 }
 
+/* a wind is a note: drawn onto the nearest note of the 303's key (its root and Tune; the steps' notes
+ * from there, as Pitch has them) */
+static void wind_key(int t)
+{
+    float tu = acid.tune, hz = nfm_pitch_hz(&fm, t);
+    int k = 36 + seq.root + (int)(tu < 0.0f ? tu - 0.5f : tu + 0.5f), d;
+    float semi = 12.0f * log2_(hz * (1.0f / 65.406f));  /* from C2 (MIDI 36) */
+    int n = (int)(semi + 0.5f) + 36;
+    d = (k - n) % 12;
+    if (d > 6)
+        d -= 12;
+    if (d < -6)
+        d += 12;
+    nfm_retune(&fm, t, (float)(n + d - 36) - semi);
+}
+
 static void new_sound(int t, int kind)
 {
     if ((unsigned)t >= NE_TRACKS)
@@ -1619,6 +1635,8 @@ static void new_sound(int t, int kind)
     tpar[t][T_KIND] = (int16_t)kind;
     tset(t, T_TUNE, 0);                          /* a new sound starts at its own pitch */
     nfm_randomize(&fm, t, kind);
+    if (kind == NFM_KIND_WIND)
+        wind_key(t);
     lvl_base[t] = nfm_get_param(&fm, t, NFM_LEVEL);
     apply_level(t);
     /* the macros are the track's, not the sound's */

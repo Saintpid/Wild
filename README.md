@@ -1,4 +1,6 @@
-# Wild 0.3.61 - experimental FM-1 firmware
+# Wild 0.3.62 - experimental FM-1 firmware
+
+**0.3.62: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno (a bright wash with a ping; now and then a ride bell or a crash). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
 
 **0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
 
@@ -194,9 +196,12 @@ command.
 - **Four FM drums** (tracks 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4): four operators in eight algorithms, noise and a resonator. Every
   hit varies around the sound's base (Deviance); from 90 the base itself wanders off, slowly, into
   something else (Wander). A new sound is drawn from a kind: kick, snare, hat,
-  perc, click, metal, clap or rumble, and perc, click and metal land in a random octave. A rumble is a
-  techno rumble: a kick's tail, driven and kept low (high-passed into its drive, low-passed after),
-  at the kick's pitch, ducked by every kick so it pumps in between.
+  perc, click, metal, clap, rumble, ride or wind, and perc, click and metal land in a random octave. A
+  rumble is a techno rumble: a kick's tail, driven and kept low (high-passed into its drive, low-passed
+  after), at the kick's pitch, ducked by every kick so it pumps in between. A ride is a ride or a cymbal
+  (now and then its bell or a crash): a metallic wash that rings on, a ping on top. A wind is the start
+  of a blown note (flute, reed or brass): a breath at once, a chiff, the tone swelling in, drawn onto
+  the 303's key.
 - **An acid line** (track 5) after the TB-303: saw, square, pulse, tri, sine or duo through a model
   of the 303's diode ladder filter (Open303's TeeBeeFilter, its diodes bending a little), calibrated as [Open303](https://sourceforge.net/projects/open303/) (Robin Schmidt) measured a
   real 303: the knobs over the 303's ranges, Env Mod's measured curve, the 303's gate, slide (60 ms),
