@@ -1,4 +1,6 @@
-# Wild 0.3.61 - experimental FM-1 firmware
+# Wild 0.3.62 - experimental FM-1 firmware
+
+**0.3.62: No whistle from a 303 with every knob up.** With Cutoff, Resonance, Env Mod and Accent all high, the filter could break into a whistle around 11 kHz that sounded like aliasing; the diodes in the filter now bend less when it opens that far. Below that (most of the knobs' range) the 303 sounds exactly as before, and it takes no more Audio Load.
 
 **0.3.61: No clicks between effects.** Switching from one effect key to another, letting go, and the beat repeats going round now crossfade (about 6 ms) instead of cutting, also for Chaos's glitches.
 

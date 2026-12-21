@@ -5,6 +5,16 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.62
+
+Firmware identity FM-1_896. A 303 that stays clean with every knob up.
+
+- With Cutoff, Resonance, Env Mod and Accent all high, the 303's filter could break into a harsh
+  whistle around 11 kHz on the accents, louder than the note itself, heard as aliasing. Now it opens
+  cleanly all the way up: the diodes in the filter bend less when it opens past about 5 kHz.
+- Up to there (the knobs' usual range) the 303 is exactly as before, sample for sample. It takes no
+  more Audio Load.
+
 ## 0.3.61
 
 Firmware identity FM-1_895. No clicks when the effects change.

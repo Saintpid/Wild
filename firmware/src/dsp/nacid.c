@@ -59,6 +59,9 @@ NFM_CODE NFM_HOT static inline float blep(float t, float dt)
 /* the oscillator's step at 2x, worked out when the pitch or its drift moves (not a divide a sample) */
 NFM_CODE NFM_HOT static inline void pitch_step(nacid *a) { a->dh = 0.5f * a->freq * a->wmul / a->sr; }
 
+#define DIODE_V 1.2f                        /* the diodes' knee: soft (0.6 is hard) */
+#define KNEE_FC 5000.0f                     /* and the cutoff it widens from */
+
 NFM_CODE NFM_HOT static inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 NFM_CODE NFM_HOT static inline float clamp1(float x) { return x < 0.0f ? 0.0f : x > 0.97f ? 0.97f : x; }
 
@@ -88,6 +91,8 @@ NFM_CODE void nacid_init(nacid *a, float sr, uint32_t seed)
     a->glide = 1.0f - exp2f_(-1.4427f / (0.012f * sr));   /* the slide: Open303's, 60 ms (an RC of 12) */
     a->freq = 65.406f;
     a->ga = 0.1f;
+    a->knee = DIODE_V;
+    a->knee_i = 1.0f / DIODE_V;
     a->dk_env = a->dk_acc = 0.999f;
     a->rc1 = 1.0f - exp2f_(-8.0f * 1.4427f / (0.003f * sr)); /* the envelope to the cutoff: an RC of 3 ms */
     a->rc2 = 1.0f - exp2f_(-8.0f * 1.4427f / (0.015f * sr)); /* and to the accent's sweep: 15 ms */
@@ -776,6 +781,12 @@ NFM_CODE NFM_HOT static void control(nacid *a)
         a->b0 = b0, a->k = k, a->g2 = g2;
         a->d_b0 = a->d_k = a->d_g2 = 0.0f;
     }
+    /* (Wild's: the diodes' knee as it is up to 5 kHz, from there wider with the cutoff squared: at 2x
+     * the bent stages cannot keep up with a cutoff that high, and with the resonance up the ladder
+     * breaks into a whistle that folds down (around 11 kHz, with the knobs all up); 4x would not) */
+    float q = fc * (1.0f / KNEE_FC);
+    a->knee = q > 1.0f ? DIODE_V * q * q : DIODE_V;
+    a->knee_i = 1.0f / a->knee;
     float g = tan_pi(fc * 0.5f / a->sr);
     a->ga = g / (1.0f + g);
     /* the decay: Open303's 200 ms .. 2 s; an accent cuts it to 200 ms */
@@ -833,7 +844,6 @@ NFM_CODE NFM_HOT static inline float osc(nacid *a, float t, float dt)
     return x;
 }
 
-#define DIODE_V 1.2f                        /* the diodes' knee: soft (0.6 is hard) */
 #define VCA_ROOM 3.0f
 #define TAIL 16384u   /* the effects run on after a note: 0.37 s (the drive's DC filter down 50 dB, the mod's line through) */
 NFM_CODE NFM_HOT static inline float ladder_tick(nacid *a, float x, float fb0, float fa1)
@@ -844,12 +854,12 @@ NFM_CODE NFM_HOT static inline float ladder_tick(nacid *a, float x, float fb0, f
     a->sf = fb0 * (t - a->fbx) + fa1 * a->sf;
     a->fbx = t;
     t = x - a->sf;
-    float b0 = a->b0, y1 = a->s[0], y2 = a->s[1], y3 = a->s[2], y4 = a->s[3];
+    float bv = a->b0 * a->knee, vi = a->knee_i, y1 = a->s[0], y2 = a->s[1], y3 = a->s[2], y4 = a->s[3];
     /* (Wild's: the diodes bend, each stage's drive through a soft knee) */
-    y1 += 2.0f * b0 * DIODE_V * soft((t - y1 + y2) * (1.0f / DIODE_V));
-    y2 += b0 * DIODE_V * soft((y1 - 2.0f * y2 + y3) * (1.0f / DIODE_V));
-    y3 += b0 * DIODE_V * soft((y2 - 2.0f * y3 + y4) * (1.0f / DIODE_V));
-    y4 += b0 * DIODE_V * soft((y3 - 2.0f * y4) * (1.0f / DIODE_V));
+    y1 += 2.0f * bv * soft((t - y1 + y2) * vi);
+    y2 += bv * soft((y1 - 2.0f * y2 + y3) * vi);
+    y3 += bv * soft((y2 - 2.0f * y3 + y4) * vi);
+    y4 += bv * soft((y3 - 2.0f * y4) * vi);
     a->s[0] = y1, a->s[1] = y2, a->s[2] = y3, a->s[3] = y4;
     return a->g2 * y4;
 }
