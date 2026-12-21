@@ -137,6 +137,46 @@ int main(int argc, char **argv)
         CHECK(long_ok == 20, "ride: %d of 20 draws still ringing at 0.45 s", long_ok);
         CHECK(breath_ok >= 10, "wind: %d of 20 draws with the breath at once", breath_ok);   /* (brass: less of it) */
     }
+    /* Attack (T_ATTACK): a hat at ~40 ms swells in (its first 3 ms a small share of its own) and still
+     * comes up near its own loudest (nothing decays while it swells); 0 is the sound's own again */
+    {
+        static nfm_engine ae;
+        static float al[64], ar[64];
+        int d, soft_ok = 0, full_ok = 0, own_ok = 0;
+        char txt[16];
+        nfm_init(&ae, NE_SR, 21u);
+        nfm_set_macro(&ae, 0, NFM_DEVIANCE, 0.0f);
+        for (d = 0; d < 20; d++) {
+            float e0[3], mx[3];
+            int run;
+            nfm_randomize(&ae, 0, d & 1 ? NFM_KIND_PERC : NFM_KIND_HAT);
+            for (run = 0; run < 3; run++) {
+                int j, i;
+                nfm_set_attack(&ae, 0, run == 1 ? 0.6f : 0.0f);
+                nfm_trigger(&ae, 0, 1.0f, 0.0f);
+                e0[run] = mx[run] = 0.0f;
+                for (j = 0; j < (int)(0.3f * NE_SR) / 64; j++) {
+                    float e = 0.0f;
+                    nfm_render(&ae, al, ar, 64);
+                    for (i = 0; i < 64; i++) e += (al[i] + ar[i]) * (al[i] + ar[i]);
+                    if (j < 2) e0[run] += e;
+                    if (e > mx[run]) mx[run] = e;
+                }
+                nfm_stop_all(&ae);
+                for (j = 0; j < 40; j++) nfm_render(&ae, al, ar, 64);
+            }
+            soft_ok += e0[1] < e0[0] * 0.15f;           /* (most under 1 %: a strong ring rises faster) */
+            full_ok += mx[1] > mx[0] * 0.25f;
+            own_ok += e0[2] > e0[0] * 0.75f && e0[2] < e0[0] * 1.33f;   /* (the noise differs hit to hit) */
+        }
+        CHECK(soft_ok == 20, "attack: %d of 20 hits soft at the start", soft_ok);
+        CHECK(full_ok == 20, "attack: %d of 20 hits still come up full", full_ok);
+        CHECK(own_ok == 20, "attack: %d of 20 hits their own again at 0", own_ok);
+        ne_tparam_text(T_ATTACK, 0, txt);
+        CHECK(!strcmp(txt, "Own"), "attack at 0 reads %s", txt);
+        ne_tparam_text(T_ATTACK, 100, txt);
+        CHECK(!strcmp(txt, "400 ms"), "attack at 100 reads %s", txt);
+    }
     /* a wind is drawn onto the 303's key (its root and Tune): the note's pitch class, whatever Tune */
     {
         int tu, ok = 0, n = 0;

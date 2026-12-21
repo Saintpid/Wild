@@ -119,6 +119,7 @@ typedef struct {
     int8_t kind;
     uint8_t choke;            /* 1: a new hit fades out the previous one */
     float tune;               /* semitones added to every hit (a drawn sound, retuned) */
+    float attack;             /* the track's Attack, seconds: a slower swell than the sound's own (0: its own) */
 } nfm_slot;
 
 /* Saturation that warms rather than distorts: a cubic curve (only the 2nd and 3rd harmonics until it
@@ -219,6 +220,7 @@ typedef struct {
     float feedback, fb1, fb2, ring;
     float f0, pitch_env, pitch_k, pitch_depth, sweep_mods;
     float att, att_inc;
+    float held_k[NFM_OPS + 1]; /* a slow Attack: the carriers' and the noise's decays, held until it is in */
     float noise, noise_k, ns1, ns2, ng, nk, nband, noise_fm;
     float nkg, nh;            /* the noise filter's k + g and 1 / (1 + g (g + k)), per hit */
     uint8_t bursts;           /* a clap: bursts still to come, each clap_gap apart, then the tail */
@@ -227,6 +229,7 @@ typedef struct {
     /* a rumble: high-passed into its own drive, low-passed after, the sub held off, ducked by a kick */
     uint8_t rumble, r_down;   /* r_down: a kick came, the duck falls */
     uint8_t breath;           /* a wind: the noise (the breath) comes at once, only the tone swells in */
+    uint8_t att_hold;         /* the track's Attack is slower than the sound's: nothing decays while it swells */
     float r_pre, r_comp, r_hpk, r_hp, r_x1, r_g, r_kg, r_h, r_s1, r_s2, r_dc, r_dck, r_duck, r_duck_k;
     float fold, crush, crush_rate, crush_acc, crush_hold, crush_q;
     float fade, fade_k;
@@ -299,6 +302,10 @@ float nfm_get_param(const nfm_engine *e, int slot, int param);
 void nfm_set_macro(nfm_engine *e, int slot, int macro, float value);
 float nfm_get_macro(const nfm_engine *e, int slot, int macro);
 void nfm_set_choke(nfm_engine *e, int slot, int on);
+/* a track's Attack, 0..1: 0 the sound's own, else 1 ms .. 400 ms (nfm_attack_secs); slower than the
+ * sound's own, it swells in at full length (its decays start once it is in) */
+void nfm_set_attack(nfm_engine *e, int slot, float x);
+float nfm_attack_secs(float x);
 
 /* The "wheel": a brand-new base patch of the given kind (or any kind). */
 void nfm_randomize(nfm_engine *e, int slot, int kind);

@@ -245,7 +245,10 @@ BANKS (EDIT, page 2, on the 303 page 3; the same for every bank)
              so the first hit on the 1 is the new bank's.
 
 SOUND (ENV, page 1)
-  (knob 1)   Empty (Deviance moved to the Track page)
+  Attack     How slowly each hit swells in. Own: the sound as it was made. Turned up: from a few
+             milliseconds (a softer hat, a rounder click) to 400 ms (a slow swell). It still
+             comes up to its full loudness, and its fade (Length) starts once it is in.
+             Not on a Gen track (its own knobs are here).
   Length     The sound's length
   Edge       Attack and bite
   Ring       Resonance and ring

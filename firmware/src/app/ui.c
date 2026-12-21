@@ -72,7 +72,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {KT | T_GRID, KT | T_DYN, KT | T_RANDLEN, K_NONE},   /* HOME again: the steps, sixteenths or triplets; how soft;
                                                          * how many new patterns draw their own length */
     {KT | T_DEV, KT | T_PITCH, KT | T_LEVEL, KT | T_MUTE},   /* (Deviance here for every track: the 303's on EDIT's next page) */
-    {K_NONE, KT | T_STRESS, KT | T_SPIKE, KT | T_BLEED},
+    {KT | T_ATTACK, KT | T_STRESS, KT | T_SPIKE, KT | T_BLEED},   /* (Attack where Deviance was: it went to Track) */
     {KT | T_KIND, KT | T_FLUID, KT | T_TUNE, KT | T_LPF},
     {K_NONE, K_NONE, K_NONE, K_NONE},                /* (the acid line's only) */
     {KT | T_REVERB, KT | T_DELAY, KT | T_FILTER, KT | T_DRIVE},

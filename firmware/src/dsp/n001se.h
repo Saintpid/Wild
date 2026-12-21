@@ -83,6 +83,7 @@ enum {
     T_GINERTIA, T_GDECAY, T_GSEED,                   /* ...how slowly it follows, how long energy lasts, its DNA */
     T_LPF,                                           /* a soft low-pass on the track (0 open .. 100 ~140 Hz) */
     T_GCHORDS,                                       /* a Gen track's chords: Hold, Stab, Pop, Dub (NGEN_HOLD..) */
+    T_ATTACK,                                        /* how slowly a hit swells in: 0 the sound's own, 1..100 1..400 ms */
     T_NPARAMS
 };
 /* the acid line's parameters */

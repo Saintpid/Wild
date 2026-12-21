@@ -113,6 +113,7 @@ static const ne_param_t TP[T_NPARAMS] = {
     [T_GSEED] = {"DNA", 0, 255, 0},
     [T_LPF] = {"Low-pass", 0, 100, 0},
     [T_GCHORDS] = {"Chords", 0, 3, 1},
+    [T_ATTACK] = {"Attack", 0, 100, 0},
 };
 static const ne_param_t AP[A_NPARAMS] = {
     [A_BARS] = {"Bars", 1, 4, 1},
@@ -168,6 +169,7 @@ static const uint8_t PKNOB[] = {
     NE_PK_ACID | A_DEV,
     NE_PK_TRACK | T_RLEVEL, NE_PK_TRACK | T_RCOLOR, NE_PK_TRACK | T_RTAIL, NE_PK_TRACK | T_RMOTION,
     NE_PK_TRACK | T_RDRIVE, NE_PK_TRACK | T_RDUCK, NE_PK_TRACK | T_RWIDTH, NE_PK_TRACK | T_RMUTE, NE_PK_TRACK | T_RSEED,
+    NE_PK_TRACK | T_ATTACK,                          /* (appended: a saved choice keeps its place) */
 };
 #define NE_PKNOBS ((int)sizeof PKNOB)
 int ne_pknob_target(int v) { return PKNOB[(unsigned)v < (unsigned)NE_PKNOBS ? v : 0]; }
@@ -261,6 +263,12 @@ void ne_tparam_text(int i, int v, char *b)
     case T_GRID: cpy(b, v ? "Triplets" : "16ths"); return;
     case T_DRIFT: cpy(b, v ? "In" : "Bypass"); return;
     case T_GCHORDS: cpy(b, v == 1 ? "Stab" : v == 2 ? "Pop" : v == 3 ? "Dub" : "Hold"); return;
+    case T_ATTACK:                             /* "Own", "3 ms" .. "400 ms" */
+        if (!v) { cpy(b, "Own"); return; }
+        itoa_s((int)(nfm_attack_secs((float)v * 0.01f) * 1000.0f + 0.5f), b);
+        while (*b) b++;
+        cpy(b, " ms");
+        return;
     }
     itoa_s(v, b);
 }
@@ -1361,6 +1369,7 @@ static void tset_k(int t, int p, int v, int keep)
     case T_SPIKE: nfm_set_macro(&fm, t, NFM_SPIKE, pct(v)); break;
     case T_BLEED: nfm_set_macro(&fm, t, NFM_BLEED, pct(v)); break;
     case T_FLUID: nfm_set_macro(&fm, t, NFM_FLUID, pct(v)); break;
+    case T_ATTACK: nfm_set_attack(&fm, t, pct(v)); break;
     case T_LEVEL: apply_level(t); break;
     case T_TUNE: fm.slot[t].tune = (float)v; break;
     case T_REVERB: nfx_set_slot(&fx, t, NFX_REVERB, pct(v)); break;
@@ -1645,6 +1654,7 @@ static void new_sound(int t, int kind)
     tset(t, T_SPIKE, tpar[t][T_SPIKE]);
     tset(t, T_BLEED, tpar[t][T_BLEED]);
     tset(t, T_FLUID, tpar[t][T_FLUID]);
+    tset(t, T_ATTACK, tpar[t][T_ATTACK]);
 }
 
 void ne_init(void)

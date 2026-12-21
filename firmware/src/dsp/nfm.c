@@ -350,6 +350,11 @@ NFM_CODE void nfm_set_choke(nfm_engine *e, int s, int on)
 {
     if (slot_ok(s)) e->slot[s].choke = on ? 1 : 0;
 }
+NFM_CODE float nfm_attack_secs(float x) { return x <= 0.0f ? 0.0f : 0.001f * exp2_approx(clamp01(x) * 8.6438562f); }
+NFM_CODE void nfm_set_attack(nfm_engine *e, int s, float x)
+{
+    if (slot_ok(s)) e->slot[s].attack = nfm_attack_secs(x);
+}
 NFM_CODE int nfm_slot_kind(const nfm_engine *e, int s) { return slot_ok(s) ? e->slot[s].kind : NFM_KIND_ANY; }
 NFM_CODE const char *nfm_param_name(int p) { return p >= 0 && p < NFM_PARAMS ? params[p].name : ""; }
 NFM_CODE const char *nfm_macro_name(int m) { return m >= 0 && m < NFM_MACROS ? macro_names[m] : ""; }
@@ -742,7 +747,8 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     v->pitch_env = 1.0f;
     v->pitch_k = t60_coef(val[NFM_PITCH_DECAY], sr);
     v->att = 0.0f;
-    v->att_inc = 1.0f / (val[NFM_ATTACK] * sr + 1.0f);
+    v->att_hold = sl->attack > val[NFM_ATTACK];
+    v->att_inc = 1.0f / ((v->att_hold ? sl->attack : val[NFM_ATTACK]) * sr + 1.0f);
     v->noise = val[NFM_NOISE];
     v->noise_k = t60_coef(val[NFM_NOISE_DECAY], sr);
     v->ns1 = v->ns2 = 0.0f;
@@ -796,6 +802,14 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     } else if (e->slot[s].kind == NFM_KIND_KICK)
         for (int o = 0; o < NFM_VOICES; ++o)   /* the side-chain: a kick ducks the rumbles playing */
             if (e->voice[o].slot >= 0 && e->voice[o].rumble) e->voice[o].r_down = 1;
+    if (v->att_hold) {                            /* a slow Attack: held at full until it is in */
+        for (int k = 0; k < NFM_OPS; ++k) {
+            v->held_k[k] = v->env_k[k];
+            if (car & (1 << k)) v->env_k[k] = 1.0f;    /* (the modulators fall on: the tone moves under it) */
+        }
+        v->held_k[NFM_OPS] = v->noise_k;
+        v->noise_k = 1.0f;
+    }
     v->crush_rate = exp2_approx(-val[NFM_CRUSH] * 5.0f);
     v->crush_q = exp2_approx(14.0f - val[NFM_CRUSH] * 11.0f);
     v->crush_acc = 1.0f;
@@ -1195,7 +1209,14 @@ NFM_CODE NFM_HOT static inline float voice_tick(const nfm_engine *e, nfm_voice *
 
     if (v->att < 1.0f) {
         v->att += v->att_inc;
-        if (v->att > 1.0f) v->att = 1.0f;
+        if (v->att >= 1.0f) {
+            v->att = 1.0f;
+            if (v->att_hold) {                    /* in: the decays let go */
+                v->att_hold = 0;
+                for (int k = 0; k < NFM_OPS; ++k) v->env_k[k] = v->held_k[k];
+                v->noise_k = v->held_k[NFM_OPS];
+            }
+        }
     }
     float x = v->breath ? out * v->att + nz : (out + nz) * v->att;
 

@@ -1,4 +1,6 @@
-# Wild 0.3.63 - experimental FM-1 firmware
+# Wild 0.3.64 - experimental FM-1 firmware
+
+**0.3.64: Attack on the drum tracks.** ENV's Sound page, KNOB 1 (where Deviance was): Own is the sound as drawn; turned up, every hit swells in slower, from a few milliseconds (a softer hat) to 400 ms (a percussion that breathes in like a pad). The sound still reaches its full loudness and length: it starts to fade only once it is in.
 
 **0.3.63: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno (a bright wash with a ping; now and then a ride bell or a crash). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
 

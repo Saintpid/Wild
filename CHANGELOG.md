@@ -5,6 +5,21 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.64
+
+Firmware identity FM-1_898. Attack on the drum tracks.
+
+- **Attack** on the Sound page (ENV, KNOB 1, where Deviance used to be), for each drum track. At
+  **Own** (all the way down) a sound starts as it was made. Turned up, every hit swells in slower:
+  from a few milliseconds, which softens a hat or rounds off a click, to 400 ms, which turns a
+  percussion hit into something that breathes in. The screen shows the time in ms.
+- The sound still comes up to its full loudness and keeps its whole length: it only starts to fade
+  once the attack is over. A sound with a lot of Ring can sound a little louder with a long attack,
+  as the ring keeps building while it swells.
+- It belongs to the track, not the sound: a new sound keeps it. It can be recorded as automation and
+  set on the PRESETS encoder (Setup page) like the other knobs.
+- Saved projects and songs load as before, every track's Attack at Own.
+
 ## 0.3.63
 
 Firmware identity FM-1_897. Two new kinds of sound for the drum tracks: Ride and Wind.
