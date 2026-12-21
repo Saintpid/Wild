@@ -523,7 +523,7 @@ NFM_CODE void nacid_apply_event(nacid *a, const nacid_event *event)
         a->attack = 1;
         /* the modulation effect: this note's chance (a slid note keeps the one before's) */
         if (a->mod.type == NFM_MOD_OFF || a->mod.chance <= 0.0f ||
-            ((a->mod.type == NFM_MOD_FLANGER || a->mod.type == NFM_MOD_CHORUS) && !a->ms.line))
+            (nfm_mod_needs_line(a->mod.type) && !a->ms.line))
             a->mod_to = 0.0f;
         else
             a->mod_to = a->mod.chance >= 1.0f || rndf(&a->rng) < a->mod.chance ? 1.0f : 0.0f;

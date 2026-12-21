@@ -235,7 +235,9 @@ command.
   page) spreads them from there.
 - **Effects per track:** reverb and delay sends drawn per hit up to the level you set, a moving
   filter, a warm drive with even harmonics that does not raise the volume (anti-aliased), and a **modulation effect**
-  per sound: phaser, flanger, chorus, ring modulator or tremolo, on the share of hits you choose.
+  per sound: phaser, flanger, chorus, ring modulator, tremolo, frequency shifter, barberpole phaser,
+  through-zero flanger (Jet), comb resonator, vowel filter, vibrato or wavefolder, on the share of
+  hits you choose.
 - **Chaos** brings glitches: beat repeat, reverse and tape stop. They gather at the end of bars 4 and
   8 of the phrase, as fills into the next bar; elsewhere they are short, an eighth off the beat.
   **Mutate** swaps which tracks play, a quarter at a time, in the same bars, and always goes back.

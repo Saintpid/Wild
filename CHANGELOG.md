@@ -5,6 +5,31 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.3.65
+
+Firmware identity FM-1_899. Seven new modulation effects.
+
+- The **Mod** knob (FX twice, KNOB 1) has seven new effects after Tremolo, for the drum tracks and the
+  303 alike. Like the others, one plays per sound, on the share of hits you set, and none of them
+  makes the sound louder or quieter:
+  - **Shifter:** a frequency shifter. It moves every partial by the same number of Hz, so a tone turns
+    metallic and out of tune with itself. The LFO sweeps it up and down through zero; Amount sets how
+    far (a few Hz to 1 kHz), Rate how fast.
+  - **Barber:** a barberpole phaser. The notches climb and climb and never get anywhere, like the
+    stripes on a barber's pole. Rate is how fast they climb, Amount how deep they cut.
+  - **Jet:** a through-zero flanger. The sweep passes right through the sound itself, so it sucks
+    away to almost nothing for a moment: the jet plane.
+  - **Comb:** a tuned resonator. Every hit rings at a note, like a struck metal pipe. Rate picks the
+    note (F2 and four octaves up, in semitones), Amount how long it rings.
+  - **Vowel:** a talking filter. The sound says "u-o-a-e-i" as the LFO moves; Amount widens how many
+    vowels it passes through.
+  - **Vibrato:** the pitch wobbles, with a little of a turning speaker's swell. Amount is the depth,
+    Rate the speed.
+  - **Folder:** a wavefolder. Loud parts fold back on themselves, again and again: bright, glassy
+    overtones. Amount is how hard, and the LFO makes it breathe.
+- Chaos's new sounds can pick the new effects too. They cost about what the phaser and flanger do.
+- Saved projects and songs load as before.
+
 ## 0.3.64
 
 Firmware identity FM-1_898. Attack on the drum tracks.
