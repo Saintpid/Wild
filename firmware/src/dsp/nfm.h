@@ -107,7 +107,7 @@ enum nfm_kind {
     NFM_KIND_CLAP,    /* hand claps: a few quick bursts of noise, then its tail */
     NFM_KIND_RUMBLE,  /* techno rumble: a kick's tail, smeared, driven and kept low, ducked by the kicks */
     NFM_KIND_GEN,     /* not an FM voice: the track plays ngen (n001se.c), its steps as energy; never drawn */
-    NFM_KIND_RIDE,    /* rides and cymbals: a long metallic wash with a ping, now and then a bell or a crash */
+    NFM_KIND_RIDE,    /* rides and cymbals: six square waves and noise, the highs dying first (nfm_trigger) */
     NFM_KIND_WIND,    /* the start of a blown note: breath, a chiff, the tone swelling in (flute, reed or brass) */
     NFM_KINDS
 };
@@ -230,6 +230,13 @@ typedef struct {
     uint8_t rumble, r_down;   /* r_down: a kick came, the duck falls */
     uint8_t breath;           /* a wind: the noise (the breath) comes at once, only the tone swells in */
     uint8_t att_hold;         /* the track's Attack is slower than the sound's: nothing decays while it swells */
+    /* a ride: six square waves at a cymbal's inharmonic ratios and noise, high-passed, then a low-pass
+     * that closes from c_fc toward c_fc1 as it rings (the highs die first); a stick's short level on
+     * top of the body's, which may bloom in over c_att_inc */
+    uint8_t cym;
+    float c_ph[6], c_inc[6];
+    float c_body, c_bk, c_stick, c_sk, c_att, c_att_inc, c_noise;
+    float c_hp, c_x1, c_hpk, c_s1, c_s2, c_g, c_kg, c_h, c_fc, c_fc1, c_fck;
     float r_pre, r_comp, r_hpk, r_hp, r_x1, r_g, r_kg, r_h, r_s1, r_s2, r_dc, r_dck, r_duck, r_duck_k;
     float fold, crush, crush_rate, crush_acc, crush_hold, crush_q;
     float fade, fade_k;

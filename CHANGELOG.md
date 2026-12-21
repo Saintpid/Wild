@@ -24,10 +24,11 @@ Firmware identity FM-1_898. Attack on the drum tracks.
 
 Firmware identity FM-1_897. Two new kinds of sound for the drum tracks: Ride and Wind.
 
-- **Ride:** rides and cymbals for fast techno. A bright metallic wash that rings on for about a second
-  with the stick's ping on top. Most new Ride sounds are a ride; about one in four is a ride bell (the
-  cup: clearer, less wash) and about one in six a crash. Its new patterns sit on the eighths, mostly
-  the off-beats.
+- **Ride:** rides and cymbals for fast techno, made like a classic drum machine's cymbal: six metallic
+  square waves and noise, dense and bright, the highs dying first so it gets darker as it rings out
+  (about a second). Half of the new Ride sounds are a ride (a stick on top, longer), a third a crash
+  (it blooms in over 10-30 ms, more noise, brighter), the rest a short, bright metal. Its new patterns
+  sit on the eighths, mostly the off-beats.
 - **Wind:** the first moment of a blown note, as on a flute, a clarinet or a horn: a breath of air at
   once, a short "chiff" from just above the note, and the tone swelling in, then gone. Each new sound
   is a flute (soft, airy), a reed (hollow, like a clarinet) or brass (brighter, a little buzz). It is
