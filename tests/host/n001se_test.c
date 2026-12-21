@@ -4,6 +4,7 @@
  * saved and restored plays the same pattern. Writes one WAV of 16 bars to the directory given. */
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "n001se.h"
 
 static int fails;
@@ -50,6 +51,17 @@ static float render(int blocks, FILE *wav)
         }
     }
     return pk;
+}
+
+/* the power at f (cycles a frame) over n frames: Goertzel */
+static double goertzel(const float *x, int n, float f)
+{
+    double c = 2.0 * (double)nfm_sine(f + 0.25f), s1 = 0.0, s2 = 0.0;
+    for (int i = 0; i < n; i++) {
+        double s0 = (double)x[i] + c * s1 - s2;
+        s2 = s1, s1 = s0;
+    }
+    return (s1 * s1 + s2 * s2 - c * s1 * s2) / ((double)n * (double)n);
 }
 
 int main(int argc, char **argv)
@@ -696,10 +708,11 @@ int main(int argc, char **argv)
     {
         static int16_t ml[NFM_MOD_LEN];
         static const float amp[2] = { 0.3f, 0.001f };
-        static const char *const nm[NFM_MODS] = { "", "phaser", "flanger", "chorus", "ring", "" };
+        static const char *const nm[NFM_MODS] = { "", "phaser", "flanger", "chorus", "ring", "", "", "", "", "", "", "vibrato", "" };
         int ty, q;
-        for (ty = NFM_MOD_PHASER; ty <= NFM_MOD_RING; ty++)
+        for (ty = NFM_MOD_PHASER; ty <= NFM_MOD_VIBRATO; ty++)
             for (q = 0; q < 2; q++) {
+                if (!nm[ty][0]) continue;
                 nfm_mod m;
                 nfm_mod_state st;
                 float c = 0.0f, sn = amp[q], y1 = 0.0f, y2 = 0.0f;
@@ -736,6 +749,115 @@ int main(int argc, char **argv)
                 CHECK(ed < eout * 1.6e-7 && eout > ein * 0.25 && eout < ein * 4.0,
                       "%s at %g: rough %.1e of the level, out/in %.2f", nm[ty], (double)amp[q], ed / eout, eout / ein);
             }
+    }
+    /* the newer modulation effects, each doing what it says on noise or a sine, finite and as loud as what
+     * went in; and what each costs against the phaser (printed) */
+    {
+        static int16_t ml[NFM_MOD_LEN] __attribute__((aligned(4)));
+        static float yb[44100];
+        int ty;
+        for (ty = NFM_MOD_SHIFT; ty < NFM_MODS; ty++) {
+            nfm_mod m;
+            nfm_mod_state st;
+            uint32_t rn = 12345u;
+            double ein = 0.0, eout = 0.0;
+            float c = 1.0f, sn = 0.0f, w, amp = 0.3f;
+            int bl, j, n = 0, bad = 0;
+            memset(&m, 0, sizeof m);
+            memset(&st, 0, sizeof st);
+            m.type = (uint8_t)ty;
+            m.amount = 0.5f;
+            m.rate = 0.0f;              /* the LFO at 0.05 Hz: as good as still over a second */
+            m.chance = 1.0f;
+            st.line = ml;
+            nfm_mod_reset(&st);
+            if (ty == NFM_MOD_SHIFT) m.ph = 0.25f;   /* the LFO at its top: the shift up by all of it, 63 Hz */
+            if (ty == NFM_MOD_COMB) m.rate = 0.5f, m.amount = 0.8f;   /* F4, 349 Hz */
+            if (ty == NFM_MOD_FOLD) m.amount = 1.0f, amp = 0.9f;
+            if (ty == NFM_MOD_BARBER) m.amount = 1.0f, m.rate = 0.6f;
+            if (ty == NFM_MOD_TZF) m.amount = 1.0f, m.ph = 0.98f;   /* through the still tap 0.4 s in */
+            w = 6.2831853f * (ty == NFM_MOD_FOLD ? 110.0f : 1000.0f) / NE_SR;
+            for (bl = 0; bl < 44100 / 128; bl++) {
+                nfm_mod_block(&m, NE_SR, 128);
+                if (ty == NFM_MOD_SHIFT) m.c_inc = 63.0f / NE_SR;   /* held still */
+                for (j = 0; j < 128; j++) {
+                    float x, y;
+                    if (ty == NFM_MOD_SHIFT || ty == NFM_MOD_FOLD || ty == NFM_MOD_VIBRATO) {
+                        float nc = c - w * sn;
+                        sn += w * nc;
+                        c = nc;
+                        x = amp * sn;
+                    } else {
+                        rn = rn * 1664525u + 1013904223u;
+                        x = amp * ((float)(rn >> 9) * (2.0f / 8388608.0f) - 1.0f);
+                    }
+                    y = nfm_mod_tick(&m, &st, x, j);
+                    if (!(y == y) || y > 8.0f || y < -8.0f) bad = 1;
+                    if (bl >= 44100 / 256) ein += (double)(x * x), eout += (double)(y * y);
+                    yb[n++] = y;
+                }
+            }
+            CHECK(!bad && eout > ein * 0.2 && eout < ein * 4.5, "mod %d: finite %d, out/in %.2f", ty, !bad, eout / ein);
+            {   /* the second half's levels at a few frequencies (Goertzel) */
+#define GZ(f) goertzel(yb + n / 2, n / 2, (f) / (float)NE_SR)
+                if (ty == NFM_MOD_SHIFT) {
+                    double up = GZ(1063.0f), dn = GZ(937.0f);
+                    CHECK(up > dn * 10000.0, "shifter: 1063 Hz %.2e against the mirror 937 Hz %.2e (> 40 dB)", up, dn);
+                }
+                if (ty == NFM_MOD_COMB) {   /* rings at its note: alike a period later (126.3 frames), not half of one */
+                    double r0 = 0.0, rp = 0.0, rh = 0.0;
+                    int k;
+                    for (k = n / 2; k < n - 130; k++)
+                        r0 += (double)(yb[k] * yb[k]), rp += (double)(yb[k] * yb[k + 126]), rh += (double)(yb[k] * yb[k + 63]);
+                    CHECK(rp > r0 * 0.5 && rh < r0 * 0.2, "comb: alike %.2f a period on, %.2f half one", rp / r0, rh / r0);
+                }
+                if (ty == NFM_MOD_VOWEL) {
+                    double f1 = GZ(730.0f), hi = GZ(5000.0f);
+                    CHECK(f1 > hi * 30.0, "vowel: a's F1 %.2e against 5 kHz %.2e", f1, hi);
+                }
+                if (ty == NFM_MOD_FOLD) {
+                    double h3 = GZ(330.0f), h5 = GZ(550.0f), e2 = GZ(220.0f), all = eout / (double)(n - 44100 / 256 * 128);
+                    CHECK(h3 > all * 0.01 && h5 > all * 0.01 && e2 < all * 1e-5, "folder: 3rd %.2e 5th %.2e (even %.2e) of %.2e",
+                          h3, h5, e2, all);
+                }
+                if (ty == NFM_MOD_TZF) {   /* the sweep through the still tap: the level dips deep twice a cycle */
+                    double lo = 1e30, hi = 0.0;
+                    int k, b;
+                    for (b = 0; b + 220 <= n; b += 220) {
+                        double e = 0.0;
+                        for (k = 0; k < 220; k++) e += (double)(yb[b + k] * yb[b + k]);
+                        if (b > 44100 / 4 && e < lo) lo = e;
+                        if (e > hi) hi = e;
+                    }
+                    CHECK(lo * 30.0 < hi, "through-zero: its quietest 5 ms %.2e against loudest %.2e (> 15 dB)", lo, hi);
+                }
+#undef GZ
+            }
+        }
+        {   /* what each costs, a second of audio a hundred times (printed only) */
+            static const char *const nm2[NFM_MODS] = { "off", "phaser", "flanger", "chorus", "ringmod", "tremolo", "shifter",
+                                                        "barber", "jet", "comb", "vowel", "vibrato", "folder" };
+            for (ty = NFM_MOD_PHASER; ty < NFM_MODS; ty++) {
+                nfm_mod m;
+                nfm_mod_state st;
+                clock_t t0;
+                float acc = 0.0f;
+                int r, bl, j;
+                memset(&m, 0, sizeof m);
+                memset(&st, 0, sizeof st);
+                m.type = (uint8_t)ty, m.amount = 0.5f, m.rate = 0.5f, m.chance = 1.0f;
+                st.line = ml;
+                nfm_mod_reset(&st);
+                t0 = clock();
+                for (r = 0; r < 100; r++)
+                    for (bl = 0; bl < 44100 / 128; bl++) {
+                        nfm_mod_block(&m, NE_SR, 128);
+                        for (j = 0; j < 128; j++) acc += nfm_mod_tick(&m, &st, yb[bl * 128 + j], j);
+                    }
+                printf("  mod cost %-8s %6.1f ns a frame (%g)\n", nm2[ty], (double)(clock() - t0) * 1e9 / CLOCKS_PER_SEC / (100.0 * 44100.0),
+                       (double)(acc * 0.0f));
+            }
+        }
     }
     /* back to Fixed: a track that drew an odd length plays its Bars again, at once and with each new
      * pattern; a restored odd length (a project, an undo) stands until the next new pattern, which plays

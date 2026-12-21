@@ -1,0 +1,27 @@
+# the modulation effects past the tremolo: Shifter, Barber, Jet, Comb, Vowel, Vibrato, Folder on the
+# kick's Mod knob (FX twice, KNOB 1), the last one the end of the turn; and played, nothing blows up
+wait 200
+tap FX
+tap FX
+expect view 7
+expect tpar19 0
+spin K1 6
+expect tpar19 6
+wait 300
+shot mod-shifter.png
+spin K1 3
+expect tpar19 9
+wait 300
+shot mod-comb.png
+spin K1 3
+expect tpar19 12
+wait 300
+shot mod-folder.png
+spin K1 3
+expect tpar19 12
+spin K4 40
+expect tpar22 100
+tap PLAY
+wav mod-folder.wav
+wait 4000
+wavstop

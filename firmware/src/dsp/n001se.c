@@ -14,8 +14,9 @@ static nseq seq;
 static nfx fx NE_POOL;                 /* the delay and reverb lines: 180 kB */
 static nacid acid;
 static void acid_route(int bar);
-/* the modulation effects' delay lines (flanger, chorus): one per drum voice, one for the acid line */
-static int16_t mod_lines[NFM_VOICES + 1][NFM_MOD_LEN] NE_POOL;
+/* the modulation effects' delay lines (flanger, chorus and the others of nfm_mod_needs_line): one per
+ * drum voice, one for the acid line; aligned for the shifter's and comb's floats */
+static int16_t mod_lines[NFM_VOICES + 1][NFM_MOD_LEN] NE_POOL __attribute__((aligned(4)));
 
 static volatile float mixer_peaks[NE_TRACKS + 1];
 volatile float ne_track_level[NE_TRACKS];
@@ -210,7 +211,8 @@ static void cpy(char *d, const char *s)
     while ((*d++ = *s++))
         ;
 }
-static const char *const MOD_NAME[NFM_MODS] = {"Off", "Phaser", "Flanger", "Chorus", "Ringmod", "Tremolo"};
+static const char *const MOD_NAME[NFM_MODS] = {"Off", "Phaser", "Flanger", "Chorus", "Ringmod", "Tremolo",
+    "Shifter", "Barber", "Jet", "Comb", "Vowel", "Vibrato", "Folder"};
 
 void ne_param_text(int i, int v, char *b)
 {

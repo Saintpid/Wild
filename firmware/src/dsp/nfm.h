@@ -134,29 +134,42 @@ typedef struct {
     float u1, gain;           /* the curve's last input; the loudness match as it glides to adapt */
     float x1, thru;           /* the last sample in; 1: the DC followed in what the curve added only */
 } nfm_sat;
-/* A sound's modulation effect: phaser, flanger, chorus, ring modulator or tremolo, on a share of its
+/* A sound's modulation effect: phaser, flanger, chorus, ring modulator, tremolo, frequency shifter,
+ * barberpole phaser, through-zero flanger, comb, vowel filter, vibrato or wavefolder, on a share of its
  * hits (chance), with its own LFO that runs on between hits. The settings and the LFO are the sound's
  * (nfm_mod, stepped once a block by nfm_mod_block); what each hit needs to remember is its own
- * (nfm_mod_state: the allpasses, a delay line for the flanger and chorus). Like the drive, it changes
- * the colour, not the loudness: what comes out is matched to what goes in (the tremolo by its depth). */
-enum { NFM_MOD_OFF, NFM_MOD_PHASER, NFM_MOD_FLANGER, NFM_MOD_CHORUS, NFM_MOD_RING, NFM_MOD_TREMOLO, NFM_MODS };
-#define NFM_MOD_LEN 1024      /* a delay line's frames (int16): 23 ms */
+ * (nfm_mod_state: the allpasses, a delay line). Like the drive, it changes the colour, not the loudness:
+ * what comes out is matched to what goes in (the tremolo by its depth). */
+enum { NFM_MOD_OFF, NFM_MOD_PHASER, NFM_MOD_FLANGER, NFM_MOD_CHORUS, NFM_MOD_RING, NFM_MOD_TREMOLO,
+       NFM_MOD_SHIFT, NFM_MOD_BARBER, NFM_MOD_TZF, NFM_MOD_COMB, NFM_MOD_VOWEL, NFM_MOD_VIBRATO, NFM_MOD_FOLD,
+       NFM_MODS };
+#define NFM_MOD_LEN 1024      /* a delay line's frames (int16): 23 ms; as floats (shifter, comb) 512 */
+/* the ones that play only with a delay line (without one they are left out) */
+static inline int nfm_mod_needs_line(int t)
+{
+    return t == NFM_MOD_FLANGER || t == NFM_MOD_CHORUS || (t >= NFM_MOD_SHIFT && t <= NFM_MOD_COMB) ||
+           t == NFM_MOD_VIBRATO;
+}
 typedef struct {
     uint8_t type;             /* NFM_MOD_* */
     float amount, rate, chance;   /* 0..1 each */
-    float ph, car;            /* the LFO's and the ring modulator's phases (cycles) */
+    float ph, car;            /* the LFO's and the carrier's phases (cycles: ring, shifter, barberpole) */
     /* this block's, per frame i: value = v0 + dv * i */
     float l0, dl;             /* the LFO, 0..1 */
     float a0, da;             /* phaser: the allpass coefficient */
-    float d0, dd;             /* flanger, chorus: the delay in frames */
-    float c_inc;              /* ring: the carrier, cycles a frame */
+    float d0, dd;             /* flanger, chorus, through-zero, vibrato, comb: the delay in frames */
+    float c_inc;              /* ring, shifter, barberpole: the carrier, cycles a frame */
     float nprev;              /* the last block's frames (the carrier's phase moves on by them) */
+    float f0[4], df[4];       /* vowel: the two formants' g and h; folder: the fold in f0[0] */
 } nfm_mod;
 typedef struct {
-    float x1[4], y1[4], fb;   /* the phaser's four allpasses and its feedback */
+    float x1[4], y1[4], fb;   /* the phaser's four allpasses and its feedback (the vowel's two filters,
+                               * the folder's last input and cosine, the comb's damping) */
     float ein, eout, g;       /* the loudness match: what goes in and out, followed (~20 ms); the gain */
-    int16_t *line;            /* NFM_MOD_LEN frames (16-bit floats), or 0 (no flanger, chorus) */
+    int16_t *line;            /* NFM_MOD_LEN frames (16-bit floats; 4-byte aligned, the shifter's and
+                               * comb's floats), or 0 (none of nfm_mod_needs_line) */
     uint16_t w;
+    uint8_t ty;               /* the effect the state was set up for: another one starts it afresh */
     float gt, dg;             /* the gain's target, and its slide a frame */
     float ein2, eout2;        /* the levels' second pole */
 } nfm_mod_state;
@@ -287,8 +300,8 @@ typedef struct {
     nfm_mod mod[NFM_SLOTS];  /* each sound's modulation effect (type 0: none) */
     void (*tap)(int slot, const float *mono, float gain, int offset, int frames);
 } nfm_engine;
-/* Delay lines for the flanger and chorus, NFM_MOD_LEN frames for each voice (int16[NFM_VOICES *
- * NFM_MOD_LEN]); without them those two are not played. */
+/* Delay lines for the modulation effects that need one, NFM_MOD_LEN frames for each voice
+ * (int16[NFM_VOICES * NFM_MOD_LEN], 4-byte aligned); without them those are not played. */
 void nfm_set_mod_lines(nfm_engine *e, int16_t *lines);
 /* Audio Load's split (the device's diagnostics): a tick counter, and the ticks the voices took */
 extern uint32_t (*nfm_clock)(void);
