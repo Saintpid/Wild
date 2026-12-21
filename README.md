@@ -1,6 +1,6 @@
 # Wild 0.3.63 - experimental FM-1 firmware
 
-**0.3.63: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno (a bright wash with a ping; now and then a ride bell or a crash). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
+**0.3.63: Ride and Wind, two new kinds of sound.** Ride is rides and cymbals for fast techno, after a drum machine's cymbal: six metallic square waves and noise, the highs dying first (a ride, a crash that blooms in, or a short bright metal). Wind is the start of a blown note, flute, reed or brass: a breath, a chiff and the tone swelling in, tuned to the 303's key. On the Kind knob after Rumble; Gen is still last.
 
 **0.3.62: No whistle from a 303 with every knob up.** With Cutoff, Resonance, Env Mod and Accent all high, the filter could break into a whistle around 11 kHz that sounded like aliasing; the diodes in the filter now bend less when it opens that far. Below that (most of the knobs' range) the 303 sounds exactly as before, and it takes no more Audio Load.
 
@@ -200,8 +200,8 @@ command.
   something else (Wander). A new sound is drawn from a kind: kick, snare, hat,
   perc, click, metal, clap, rumble, ride or wind, and perc, click and metal land in a random octave. A
   rumble is a techno rumble: a kick's tail, driven and kept low (high-passed into its drive, low-passed
-  after), at the kick's pitch, ducked by every kick so it pumps in between. A ride is a ride or a cymbal
-  (now and then its bell or a crash): a metallic wash that rings on, a ping on top. A wind is the start
+  after), at the kick's pitch, ducked by every kick so it pumps in between. A ride is a ride or a crash: six
+  square waves at a cymbal's ratios and noise, darker as it rings (its low-pass closes). A wind is the start
   of a blown note (flute, reed or brass): a breath at once, a chiff, the tone swelling in, drawn onto
   the 303's key.
 - **An acid line** (track 5) after the TB-303: saw, square, pulse, tri, sine or duo through a model

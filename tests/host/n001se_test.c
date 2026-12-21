@@ -92,17 +92,19 @@ int main(int argc, char **argv)
         }
         CHECK(bursts_ok == 20, "clap: %d of 20 draws with 3-4 bursts", bursts_ok);
     }
-    /* a ride: bright (most of it up high: its first differences' energy a large share, as a hat's) and
-     * long (still there half a second on, where a hat is gone); every draw. A wind: its breath at once
-     * (the first 1.5 ms already over 2 % of its loudest: only the tone swells in, over its attack) */
+    /* a ride: bright (its first differences' energy a large share: a 3 kHz sine's 0.18, a hat's 1 and
+     * up), long (still there half a second on, where a hat is gone) and darker as it rings (the highs
+     * die first, as in real ones: less of them at 0.45 s than in its first 0.3); every draw. A wind:
+     * its breath at once (its first 1.5 ms well up: only the tone swells in, over its attack) */
     {
         static nfm_engine we;
         static float wl[64], wr[64];
-        int d, bright_ok = 0, long_ok = 0, breath_ok = 0;
+        int d, bright_ok = 0, long_ok = 0, dark_ok = 0;
+        float breath = 0.0f;
         nfm_init(&we, NE_SR, 11u);
         for (d = 0; d < 20; d++) {
             int j, i;
-            float e0 = 0.0f, dd = 0.0f, e1 = 0.0f, x0 = 0.0f, late = 0.0f, mx = 0.0f;
+            float e0 = 0.0f, dd = 0.0f, e1 = 0.0f, x0 = 0.0f, late = 0.0f, dl = 0.0f, mx = 0.0f;
             nfm_randomize(&we, 0, NFM_KIND_RIDE);
             nfm_trigger(&we, 0, 1.0f, 0.0f);
             for (j = 0; j < (int)(0.5f * NE_SR) / 64; j++) {
@@ -111,11 +113,12 @@ int main(int argc, char **argv)
                     float y = wl[i] + wr[i];
                     if (j < (int)(0.05f * NE_SR) / 64) e0 += y * y;
                     else if (j < (int)(0.3f * NE_SR) / 64) { dd += (y - x0) * (y - x0); e1 += y * y; }
-                    else if (j >= (int)(0.45f * NE_SR) / 64) late += y * y;
+                    else if (j >= (int)(0.45f * NE_SR) / 64) { dl += (y - x0) * (y - x0); late += y * y; }
                     x0 = y;
                 }
             }
-            bright_ok += dd > e1 * 0.12f;          /* (a 3 kHz sine: 0.18; a hat 1 and up) */
+            bright_ok += dd > e1 * 0.12f;
+            dark_ok += dl / (late + 1e-30f) < dd / e1;
             long_ok += late > e0 * 1e-4f;
             nfm_stop_all(&we);
             for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
@@ -129,13 +132,14 @@ int main(int argc, char **argv)
                 if (j == 0) e0 = e;
                 if (e > mx) mx = e;
             }
-            breath_ok += e0 > mx * 0.02f;          /* (swelling in with the tone: 1 of 20 draws) */
+            breath += e0 / mx * (1.0f / 20.0f);
             nfm_stop_all(&we);
             for (j = 0; j < 40; j++) nfm_render(&we, wl, wr, 64);
         }
         CHECK(bright_ok == 20, "ride: %d of 20 draws bright", bright_ok);
         CHECK(long_ok == 20, "ride: %d of 20 draws still ringing at 0.45 s", long_ok);
-        CHECK(breath_ok >= 10, "wind: %d of 20 draws with the breath at once", breath_ok);   /* (brass: less of it) */
+        CHECK(dark_ok >= 18, "ride: %d of 20 draws darker as they ring", dark_ok);   /* (not closing: 8) */
+        CHECK(breath > 0.025f, "wind: the breath at once: its first 1.5 ms %.3f of its loudest", (double)breath);   /* (swelling in with the tone: 0.005) */
     }
     /* a wind is drawn onto the 303's key (its root and Tune): the note's pitch class, whatever Tune */
     {
