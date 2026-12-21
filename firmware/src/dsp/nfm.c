@@ -30,7 +30,7 @@ NFM_CODE void nfm_zero(void *p, unsigned n)
     }
 }
 
-NFM_CODE NFM_HOT static inline float wrap1(float x)
+NFM_CODE NFM_HOT static inline __attribute__((always_inline)) float wrap1(float x)
 {
     int i = (int)x;
     if ((float)i > x) --i;
@@ -971,8 +971,9 @@ NFM_CODE NFM_HOT static float mod_lfo_hz(const nfm_mod *m)
 {
     return m->type == NFM_MOD_TREMOLO ? 0.5f * exp2_approx(m->rate * 6.0f) : 0.05f * exp2_approx(m->rate * 7.3219281f);
 }
-/* tan(pi f / sr), f kept below 0.4 sr */
-NFM_CODE NFM_HOT static float mod_tan(float f, float sr)
+/* The effects from the shifter on run from the flash (through its cache): the RAM for code is full.
+ * tan(pi f / sr), f kept below 0.4 sr */
+NFM_CODE static float mod_tan(float f, float sr)
 {
     float x = f / sr * 0.5f;
     if (x > 0.2f) x = 0.2f;
@@ -981,7 +982,10 @@ NFM_CODE NFM_HOT static float mod_tan(float f, float sr)
 /* phaser: the allpasses' corner, 200 Hz up to 200 x 2^(1 + 5 amount), as a coefficient */
 NFM_CODE NFM_HOT static float mod_ap(const nfm_mod *m, float u, float sr)
 {
-    float t = mod_tan(200.0f * exp2_approx(u * (1.0f + 5.0f * m->amount)), sr);
+    float f = 200.0f * exp2_approx(u * (1.0f + 5.0f * m->amount));
+    float x = f / sr * 0.5f;
+    if (x > 0.2f) x = 0.2f;
+    float t = sin_cyc(x) / sin_cyc(x + 0.25f);
     return (t - 1.0f) / (t + 1.0f);
 }
 /* the delay in frames: flanger 0.5..(1 + 3 amount) ms, chorus 7..(9 + 5 amount) ms, vibrato 1..(1.5 +
@@ -990,17 +994,21 @@ NFM_CODE NFM_HOT static float mod_ap(const nfm_mod *m, float u, float sr)
 #define MOD_TZ_MS 1.5f
 NFM_CODE NFM_HOT static float mod_delay(const nfm_mod *m, float u, float sr)
 {
+    float ms = m->type == NFM_MOD_FLANGER ? 0.5f + u * (0.5f + 3.0f * m->amount)
+                                          : 7.0f + u * (2.0f + 5.0f * m->amount);
+    return ms * 0.001f * sr;
+}
+NFM_CODE static float mod_delay2(const nfm_mod *m, float u, float sr)
+{
     float ms;
     switch (m->type) {
-    case NFM_MOD_FLANGER: ms = 0.5f + u * (0.5f + 3.0f * m->amount); break;
     case NFM_MOD_TZF: ms = MOD_TZ_MS * (1.0f + (0.75f + 0.75f * m->amount) * (2.0f * u - 1.0f)); break;
-    case NFM_MOD_VIBRATO: ms = 1.0f + u * (0.5f + 6.0f * m->amount); break;
     case NFM_MOD_COMB: {
         /* less the damping's own delay (1/3 of a frame), so it rings in tune */
         float d = sr / (87.307f * exp2_approx((float)(int)(m->rate * 48.0f + 0.5f) * (1.0f / 12.0f))) - 0.333f;
         return d > 500.0f ? 500.0f : d;
     }
-    default: ms = 7.0f + u * (2.0f + 5.0f * m->amount); break;
+    default: ms = 1.0f + u * (0.5f + 6.0f * m->amount); break;   /* vibrato */
     }
     return ms * 0.001f * sr;
 }
@@ -1008,7 +1016,7 @@ NFM_CODE NFM_HOT static float mod_delay(const nfm_mod *m, float u, float sr)
  * either side of a with no amount, all five with all */
 NFM_DATA static const float VOWEL_F[5][2] = { {300, 870}, {570, 840}, {730, 1090}, {530, 1840}, {270, 2290} };
 #define MOD_VOWEL_K 0.16f     /* 1 / Q */
-NFM_CODE NFM_HOT static void mod_vowel(const nfm_mod *m, float u, float sr, float out[4])
+NFM_CODE static void mod_vowel(const nfm_mod *m, float u, float sr, float out[4])
 {
     float p = 2.0f + (u - 0.5f) * (2.0f + 2.0f * m->amount);
     int k = (int)p;
@@ -1022,33 +1030,19 @@ NFM_CODE NFM_HOT static void mod_vowel(const nfm_mod *m, float u, float sr, floa
     }
 }
 /* the folder: the input times 1 + 7 amount, breathing with the LFO by a quarter of that */
-NFM_CODE NFM_HOT static float mod_fold(const nfm_mod *m, float u)
+NFM_CODE static float mod_fold(const nfm_mod *m, float u)
 {
     return (1.0f + 7.0f * m->amount) * (0.75f + 0.25f * u);
 }
 
-NFM_CODE NFM_HOT void nfm_mod_block(nfm_mod *m, float sr, int n)
+/* the block's values for the effects from the shifter on */
+NFM_CODE static void mod_block2(nfm_mod *m, float sr, float l1, float rn)
 {
-    if (m->type == NFM_MOD_OFF || n <= 0) return;
-    float l1, ph1 = m->ph + mod_lfo_hz(m) * (float)n / sr;
-    float rn = 1.0f / (float)n;
-    m->l0 = 0.5f + 0.5f * sin_cyc(m->ph);
-    l1 = 0.5f + 0.5f * sin_cyc(ph1);
-    m->dl = (l1 - m->l0) * rn;
-    m->ph = wrap1(ph1);
     switch (m->type) {
-    case NFM_MOD_PHASER:
-        m->a0 = mod_ap(m, m->l0, sr);
-        m->da = (mod_ap(m, l1, sr) - m->a0) * rn;
-        break;
-    case NFM_MOD_FLANGER: case NFM_MOD_CHORUS: case NFM_MOD_TZF: case NFM_MOD_VIBRATO: case NFM_MOD_COMB:
-        m->d0 = mod_delay(m, m->l0, sr);
-        m->dd = (mod_delay(m, l1, sr) - m->d0) * rn;
+    case NFM_MOD_TZF: case NFM_MOD_VIBRATO: case NFM_MOD_COMB:
+        m->d0 = mod_delay2(m, m->l0, sr);
+        m->dd = (mod_delay2(m, l1, sr) - m->d0) * rn;
         m->f0[0] = (float)(int)(MOD_TZ_MS * 0.001f * sr + 0.5f);   /* through-zero: the still tap */
-        break;
-    case NFM_MOD_RING:
-        m->car = wrap1(m->car + m->c_inc * m->nprev);
-        m->c_inc = 30.0f * exp2_approx(m->rate * 6.0f) / sr;
         break;
     case NFM_MOD_SHIFT:   /* -+ 4..1000 Hz by amount, swept through 0 by the LFO */
         m->car = wrap1(m->car + m->c_inc * m->nprev);
@@ -1070,6 +1064,32 @@ NFM_CODE NFM_HOT void nfm_mod_block(nfm_mod *m, float sr, int n)
         m->df[0] = (mod_fold(m, l1) - m->f0[0]) * rn;
         break;
     }
+}
+
+NFM_CODE NFM_HOT void nfm_mod_block(nfm_mod *m, float sr, int n)
+{
+    if (m->type == NFM_MOD_OFF || n <= 0) return;
+    float l1, ph1 = m->ph + mod_lfo_hz(m) * (float)n / sr;
+    float rn = 1.0f / (float)n;
+    m->l0 = 0.5f + 0.5f * sin_cyc(m->ph);
+    l1 = 0.5f + 0.5f * sin_cyc(ph1);
+    m->dl = (l1 - m->l0) * rn;
+    m->ph = wrap1(ph1);
+    switch (m->type) {
+    case NFM_MOD_PHASER:
+        m->a0 = mod_ap(m, m->l0, sr);
+        m->da = (mod_ap(m, l1, sr) - m->a0) * rn;
+        break;
+    case NFM_MOD_FLANGER: case NFM_MOD_CHORUS:
+        m->d0 = mod_delay(m, m->l0, sr);
+        m->dd = (mod_delay(m, l1, sr) - m->d0) * rn;
+        break;
+    case NFM_MOD_RING:
+        m->car = wrap1(m->car + m->c_inc * m->nprev);
+        m->c_inc = 30.0f * exp2_approx(m->rate * 6.0f) / sr;
+        break;
+    default: mod_block2(m, sr, l1, rn); break;
+    }
     m->nprev = (float)n;
 }
 
@@ -1084,11 +1104,15 @@ NFM_CODE void nfm_mod_reset(nfm_mod_state *s)
     if (s->line) nfm_zero(s->line, NFM_MOD_LEN * 2u);
 }
 
+/* The helpers below are inlined into the effects that run from the flash too: a copy of their own
+ * would land in the RAM for code, which is full. */
+#define MOD_INL __attribute__((always_inline))
+
 /* the levels in and out followed (a pole each frame, a second each 16th: a single one let a bass's
  * level ripple through, its third harmonic -30 dB at 30 Hz), every 16th frame the gain that matches them
  * (within 0.5..2: sqrt by two Newton steps from the last value), slid to over the next 16 frames: held
  * in steps, the gain was a 2.8 kHz staircase that sounded like a bitcrusher */
-NFM_CODE NFM_HOT static inline float mod_match(nfm_mod_state *s, float x, float y, int i)
+NFM_CODE NFM_HOT static inline MOD_INL float mod_match(nfm_mod_state *s, float x, float y, int i)
 {
     s->ein += 0.002f * (x * x - s->ein);
     s->eout += 0.002f * (y * y - s->eout);
@@ -1111,7 +1135,7 @@ NFM_CODE NFM_HOT static inline float mod_match(nfm_mod_state *s, float x, float 
 /* The delay lines hold a 16-bit float: sign, 4 bits of exponent and 11 of mantissa,
  * within +-4 as before, so a quiet tail keeps its 12 bits as a loud hit does (below 2^-13, -78 dB, even
  * steps of 2^-24). As int16 x 8192, a tail 40 dB down had 6 bits left: grit. */
-NFM_CODE NFM_HOT static inline int16_t mod_put(float x)
+NFM_CODE NFM_HOT static inline MOD_INL int16_t mod_put(float x)
 {
     union { float f; uint32_t u; } v = { x };
     uint32_t sign = (v.u >> 16) & 0x8000u, m = v.u & 0x7FFFFFFFu;
@@ -1121,7 +1145,7 @@ NFM_CODE NFM_HOT static inline int16_t mod_put(float x)
     if (m > 0x7FFFu) m = 0x7FFFu;                                /* 4 and up */
     return (int16_t)(sign | m);
 }
-NFM_CODE NFM_HOT static inline float mod_get(int16_t h)
+NFM_CODE NFM_HOT static inline MOD_INL float mod_get(int16_t h)
 {
     uint32_t b = (uint16_t)h, m = b & 0x7FFFu;
     union { uint32_t u; float f; } v = { (m << 12) + (113u << 23) };
@@ -1129,7 +1153,7 @@ NFM_CODE NFM_HOT static inline float mod_get(int16_t h)
     return b & 0x8000u ? -a : a;
 }
 /* the line read d frames back, between frames */
-NFM_CODE NFM_HOT static inline float mod_tap(const nfm_mod_state *s, float d)
+NFM_CODE NFM_HOT static inline MOD_INL float mod_tap(const nfm_mod_state *s, float d)
 {
     int di = (int)d;
     float t = d - (float)di;
@@ -1152,7 +1176,7 @@ NFM_CODE NFM_HOT static inline float mod_phaser(const nfm_mod *m, nfm_mod_state 
     return mod_match(s, x, x + (y - x) * (0.35f + 0.15f * m->amount), i);
 }
 
-NFM_CODE NFM_HOT static inline float mod_line(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE NFM_HOT static __attribute__((noinline)) float mod_line(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float del = mod_tap(s, m->d0 + m->dd * (float)i), in, y;
     if (m->type == NFM_MOD_FLANGER) {
@@ -1176,7 +1200,7 @@ NFM_CODE NFM_HOT static inline float mod_ring(const nfm_mod *m, nfm_mod_state *s
 /* Through-zero flanger: a tap swept from 0 to 3 ms (by amount) across a still one at 1.5 ms, taken away
  * from it: as the two meet, everything cancels (the jet's suck). The input is in the line first, so the
  * moving tap can reach it. A little feedback of the sweep. */
-NFM_CODE NFM_HOT static inline float mod_tzf(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_tzf(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float d = m->d0 + m->dd * (float)i;
     if (d < 0.0f) d = 0.0f;
@@ -1189,7 +1213,7 @@ NFM_CODE NFM_HOT static inline float mod_tzf(const nfm_mod *m, nfm_mod_state *s,
 
 /* Vibrato: the chorus's line heard alone, the pitch bent as the tap moves; its loudness breathes a
  * little with it, as a turning horn's would */
-NFM_CODE NFM_HOT static inline float mod_vib(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_vib(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float u = m->l0 + m->dl * (float)i;
     s->line[s->w & (NFM_MOD_LEN - 1)] = mod_put(x);
@@ -1202,7 +1226,7 @@ NFM_CODE NFM_HOT static inline float mod_vib(const nfm_mod *m, nfm_mod_state *s,
  * apart (within 0.7 degrees) over 40 Hz..18 kHz, the first a frame later. Their state is floats in the line: 8 x 4, and the frame. */
 NFM_DATA static const float HILB_A[4] = { 0.47941088f, 0.87621849f, 0.97659758f, 0.99749925f };
 NFM_DATA static const float HILB_B[4] = { 0.16175849f, 0.73302031f, 0.94534970f, 0.99059917f };
-NFM_CODE NFM_HOT static inline float hilb_ap(float *st, float c, float x)
+NFM_CODE static inline float hilb_ap(float *st, float c, float x)
 {
     float y = c * (x + st[3]) - st[1];
     st[1] = st[0]; st[0] = x;
@@ -1210,7 +1234,7 @@ NFM_CODE NFM_HOT static inline float hilb_ap(float *st, float c, float x)
     return y;
 }
 /* x shifted up by the carrier's frequency (down when that is below 0): every partial by the same Hz */
-NFM_CODE NFM_HOT static inline float mod_hilbert(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_hilbert(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float *st = (float *)(void *)s->line, re = x, im = x;
     for (int k = 0; k < 4; ++k) re = hilb_ap(st + 4 * k, HILB_A[k], re);
@@ -1221,13 +1245,13 @@ NFM_CODE NFM_HOT static inline float mod_hilbert(const nfm_mod *m, nfm_mod_state
     return re1 * sin_cyc(p + 0.25f) + im * sin_cyc(p);
 }
 /* Frequency shifter: the shift on its own, swept up and down through 0 */
-NFM_CODE NFM_HOT static inline float mod_shift(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_shift(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float y = mod_hilbert(m, s, x, i);
     return mod_match(s, x, x + (y - x) * (0.6f + 0.4f * m->amount), i);
 }
 /* Barberpole phaser: a shift of a few Hz, fed back (at most 0.65: below 20 Hz the pair is not a quarter apart and gains up to 1.4) and mixed with the dry: the notches climb forever */
-NFM_CODE NFM_HOT static inline float mod_barber(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_barber(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float y = mod_hilbert(m, s, x + s->fb * (0.25f + 0.4f * m->amount), i);
     s->fb = y;
@@ -1236,7 +1260,7 @@ NFM_CODE NFM_HOT static inline float mod_barber(const nfm_mod *m, nfm_mod_state 
 
 /* Comb: the line (512 floats) fed back through a soft low-pass at the Rate knob's note, so a hit rings
  * as a tuned pipe; Amount the ring's length */
-NFM_CODE NFM_HOT static inline float mod_comb(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_comb(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float *ln = (float *)(void *)s->line, d = m->d0 + m->dd * (float)i;
     int di = (int)d;
@@ -1251,7 +1275,7 @@ NFM_CODE NFM_HOT static inline float mod_comb(const nfm_mod *m, nfm_mod_state *s
 }
 
 /* Vowel: two band-passes (TPT, Q 6) at the formants of u o a e i, walked by the LFO: the sound talks */
-NFM_CODE NFM_HOT static inline float mod_vowel_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_vowel_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float y = 0.0f, fi = (float)i;
     for (int f = 0; f < 2; ++f) {
@@ -1271,7 +1295,7 @@ NFM_CODE NFM_HOT static inline float mod_vowel_tick(const nfm_mod *m, nfm_mod_st
 /* Wavefolder: sin(pi/2 x fold), so a loud part folds back on itself again and again: bright, glassy
  * overtones. The curve's mean between two frames (its integral's slope) keeps most of what lands over
  * the Nyquist from folding back down. x1[0] the last input as cycles, y1[0] 1 - its cosine (0 at rest). */
-NFM_CODE NFM_HOT static inline float mod_fold_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+NFM_CODE static inline float mod_fold_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
     float z = 0.25f * x * (m->f0[0] + m->df[0] * (float)i), z0 = s->x1[0], dz = z - z0;
     float c = 1.0f - sin_cyc(z + 0.25f), y;
@@ -1301,14 +1325,10 @@ NFM_CODE NFM_HOT static inline int mod_ready(const nfm_mod *m, nfm_mod_state *s)
     return 1;
 }
 
-NFM_CODE NFM_HOT float nfm_mod_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+/* the effects from the shifter on, a frame and a run (from the flash) */
+NFM_CODE static float mod_tick2(const nfm_mod *m, nfm_mod_state *s, float x, int i)
 {
-    if (!mod_ready(m, s)) return x;
     switch (m->type) {
-    case NFM_MOD_PHASER: return mod_phaser(m, s, x, i);
-    case NFM_MOD_FLANGER: case NFM_MOD_CHORUS: return mod_line(m, s, x, i);
-    case NFM_MOD_RING: return mod_ring(m, s, x, i);
-    case NFM_MOD_TREMOLO: return mod_trem(m, x, i);
     case NFM_MOD_SHIFT: return mod_shift(m, s, x, i);
     case NFM_MOD_BARBER: return mod_barber(m, s, x, i);
     case NFM_MOD_TZF: return mod_tzf(m, s, x, i);
@@ -1319,9 +1339,33 @@ NFM_CODE NFM_HOT float nfm_mod_tick(const nfm_mod *m, nfm_mod_state *s, float x,
     }
     return x;
 }
+#define MOD_RUN(f) for (int j = 0; j < n; ++j) x[j] = f(m, s, x[j], i0 + j); break
+NFM_CODE static void mod_run2(const nfm_mod *m, nfm_mod_state *s, float *x, int i0, int n)
+{
+    switch (m->type) {
+    case NFM_MOD_SHIFT: MOD_RUN(mod_shift);
+    case NFM_MOD_BARBER: MOD_RUN(mod_barber);
+    case NFM_MOD_TZF: MOD_RUN(mod_tzf);
+    case NFM_MOD_COMB: MOD_RUN(mod_comb);
+    case NFM_MOD_VOWEL: MOD_RUN(mod_vowel_tick);
+    case NFM_MOD_VIBRATO: MOD_RUN(mod_vib);
+    case NFM_MOD_FOLD: MOD_RUN(mod_fold_tick);
+    }
+}
+
+NFM_CODE NFM_HOT float nfm_mod_tick(const nfm_mod *m, nfm_mod_state *s, float x, int i)
+{
+    if (!mod_ready(m, s)) return x;
+    switch (m->type) {
+    case NFM_MOD_PHASER: return mod_phaser(m, s, x, i);
+    case NFM_MOD_FLANGER: case NFM_MOD_CHORUS: return mod_line(m, s, x, i);
+    case NFM_MOD_RING: return mod_ring(m, s, x, i);
+    case NFM_MOD_TREMOLO: return mod_trem(m, x, i);
+    }
+    return mod_tick2(m, s, x, i);
+}
 
 /* the same over a run of a voice's frames, x[0] being frame i0 of the block: the choice made once */
-#define MOD_RUN(f) for (int j = 0; j < n; ++j) x[j] = f(m, s, x[j], i0 + j); break
 NFM_CODE NFM_HOT static void mod_run(const nfm_mod *m, nfm_mod_state *s, float *x, int i0, int n)
 {
     if (!mod_ready(m, s)) return;
@@ -1330,13 +1374,7 @@ NFM_CODE NFM_HOT static void mod_run(const nfm_mod *m, nfm_mod_state *s, float *
     case NFM_MOD_FLANGER: case NFM_MOD_CHORUS: MOD_RUN(mod_line);
     case NFM_MOD_RING: MOD_RUN(mod_ring);
     case NFM_MOD_TREMOLO: for (int j = 0; j < n; ++j) x[j] = mod_trem(m, x[j], i0 + j); break;
-    case NFM_MOD_SHIFT: MOD_RUN(mod_shift);
-    case NFM_MOD_BARBER: MOD_RUN(mod_barber);
-    case NFM_MOD_TZF: MOD_RUN(mod_tzf);
-    case NFM_MOD_COMB: MOD_RUN(mod_comb);
-    case NFM_MOD_VOWEL: MOD_RUN(mod_vowel_tick);
-    case NFM_MOD_VIBRATO: MOD_RUN(mod_vib);
-    case NFM_MOD_FOLD: MOD_RUN(mod_fold_tick);
+    default: mod_run2(m, s, x, i0, n); break;
     }
 }
 #undef MOD_RUN
