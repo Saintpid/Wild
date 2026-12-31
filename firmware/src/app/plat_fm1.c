@@ -74,6 +74,23 @@ int plat_midi_in(uint32_t *pkt)
     return 1;
 }
 void plat_midi_out(uint32_t pkt) { midi_out_event(pkt); }
+int plat_midi_out_room(void) { return USB_OUT_OK() ? (int)(MQ - (mo_w - mo_r)) : 0; }
+#if FELUCCA_USB_HOST
+void plat_usb_host(int on)
+{
+    if (on)
+        usb_host_raw(1);                            /* (kept over sessions) */
+    usb_host_switch((uint32_t)(on != 0));
+}
+int plat_usb_host_state(void) { return !usb_host_active() ? 0 : usb_host_connected() ? 2 : 1; }
+const char *plat_usb_host_name(void) { return usb_host_name(); }
+int plat_usb_host_in(uint32_t *pkt) { return usb_host_rx(pkt); }
+#else
+void plat_usb_host(int on) { (void)on; }
+int plat_usb_host_state(void) { return 0; }
+const char *plat_usb_host_name(void) { return ""; }
+int plat_usb_host_in(uint32_t *pkt) { (void)pkt; return 0; }
+#endif
 
 int plat_store_load(uint32_t obj, void *dst, uint32_t max) { return flash_ok ? st_load(obj, dst, max) : -1; }
 int plat_store_save(uint32_t obj, const void *src, uint32_t len) { return flash_ok ? st_save(obj, src, len) : -9; }

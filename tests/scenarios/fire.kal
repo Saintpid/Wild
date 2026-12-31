@@ -1,0 +1,128 @@
+# An AKAI Fire on the USB port (Setup KNOB 4: USB = Fire): pads are the tracks' steps, SOLO the mutes, the knobs
+# the page's, PLAY / STOP, PATTERN DOWN the 303's row; its pads and LEDs lit from Wild. Another controller plays as MIDI in.
+wait 200
+# an empty start
+press GLO
+tap HOME
+tap HOME
+release GLO
+wait 50
+# Setup: USB Audio on -> Fire; the port is a host, nothing on it yet
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 14
+expect gpar17 1
+expect usbhost 0
+spin K4 1
+wait 20
+expect gpar17 2
+expect usbhost 1
+shot fire-setup.png
+# the Fire on the hub: it runs, its lights are sent (all off first)
+usbhost FL_STUDIO_FIRE
+wait 50
+expect usbhost 2
+expect fireled28 4
+expect fireled29 2
+# pad 1 of the top row: track 1's step 1, on and lit in track 1's colour
+fire 90 36 7F
+fire 80 36 0
+wait 50
+expect track 0
+expect step0 1
+expect firelit0 1
+# pad 6 of the second row: track 2 is selected, its step 6 on (strong), lit
+fire 90 4B 7F
+fire 80 4B 0
+wait 50
+expect track 1
+expect step5 1
+expect firepad21 >1500000
+expect fireled29 4
+# tapped again: soft (dimmer), again: off (dark)
+fire 90 4B 7F
+fire 80 4B 0
+wait 50
+expect step5 1
+expect firepad21 <1500000
+expect firelit21 1
+fire 90 4B 7F
+fire 80 4B 0
+wait 50
+expect step5 0
+expect firelit21 0
+# SOLO 2: track 2 muted (its row LED high red: selected), again: on
+fire 90 25 7F
+fire 80 25 0
+wait 30
+expect mute 1
+expect fireled29 3
+expect fireled25 0
+fire 90 25 7F
+fire 80 25 0
+wait 30
+expect mute 0
+# KNOB 1 (relative): the page's first knob, Level
+expect gpar10 80
+fire B0 10 05
+wait 30
+expect gpar10 >80
+fire B0 10 7B
+wait 30
+expect gpar10 <85
+# a pad held on track 1, SELECT turned: the step's pitch (as FL Studio's step edit), KNOB 1 its strength
+tap OCT-
+fire 90 38 7F
+wait 20
+expect track 0
+fire B0 76 03
+wait 20
+expect note2 3
+fire 80 38 0
+wait 20
+expect step2 1
+# PLAY: playing, its LED high green; the playhead's column lit; STOP
+fire 90 33 7F
+fire 80 33 0
+wait 300
+expect playing 1
+expect fireled33 4
+shot fire-playing.png
+fire 90 34 7F
+fire 80 34 0
+wait 30
+expect playing 0
+expect fireled33 1
+# PATTERN DOWN: tracks 2-5, the 303 on the bottom row; its pad 3: the 303's step 3
+fire 90 20 7F
+fire 80 20 0
+wait 30
+fire 90 68 7F
+fire 80 68 0
+wait 50
+expect track 4
+expect aflags2 >0
+expect firelit50 1
+# the Fire unplugged; back to the computer's port
+usbhost -
+wait 30
+expect usbhost 1
+spin K4 -1
+wait 20
+expect gpar17 1
+expect usbhost 0
+# another USB-MIDI controller on the port: its notes and controllers as MIDI in (C0: track 1's mute)
+spin K4 1
+wait 20
+usbhost Keystation_49
+wait 30
+expect usbhost 2
+tap OCT+
+expect track 0
+expect mute 0
+fire 90 18 64
+wait 30
+expect mute 1

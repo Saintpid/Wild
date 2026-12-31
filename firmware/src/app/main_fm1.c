@@ -179,8 +179,18 @@ extern void isr_timer5(void);
  * byte for byte Felucca's.) */
 static void usb_retry_soft(uint32_t now_ms)
 {
+#if FELUCCA_USB_HOST
+#define t usb_retry_ms                              /* usb_host.c sets it back when the port is a device again */
+#else
     static uint32_t t;
+#endif
     static uint8_t resetting;
+#if FELUCCA_USB_HOST
+    if (uh.on) {
+        resetting = 0;
+        return;
+    }
+#endif
     if (usb.up || usb.detached) {
         resetting = 0;
         return;
@@ -207,6 +217,9 @@ static void usb_retry_soft(uint32_t now_ms)
     sie_wr(S_INTRRX2E, 0);
     fm1_usb_ep_enable(0x1Fu);
     usb.up = usb.timeouts < 3u;
+#if FELUCCA_USB_HOST
+#undef t
+#endif
 }
 
 /* ------------------------------------------------------------- boot --- */
@@ -398,6 +411,9 @@ static void fm1_main(void)
 
     for (;;) {
         fm1_wdt_feed();
+#if FELUCCA_USB_HOST
+        usb_host_task(fm1_ms);                      /* the Fire's port (Setup): finds and keeps it; a device else */
+#endif
         usb_retry_soft(fm1_ms);
         if (fm1_ms > 30000u && bootguard.pending) {     /* a crash or hang in the first 30 s counts */
             bootguard.pending = 0;

@@ -401,7 +401,7 @@ SETUP (GLOBAL, page 4)
   Level      Overall level
   MIDI ch    All or 1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ16
   Presets    What the PRESETS encoder controls
-  USB audio  On/Off. Off sends silence over USB and saves CPU.
+  USB        Audio on, Audio off, or Fire. Audio off sends silence over USB and saves CPU. Fire: the USB port becomes the host of an AKAI Fire (see AKAI FIRE below). Every start is Audio on again.
   (The CPU load shows at the top right of this page.)
 
 SCENE (GLOBAL, page 5)
@@ -441,6 +441,19 @@ AUTOSAVE:
   The project saves itself 4 seconds after the last change, but only when playback is stopped and it is quiet. It never saves in the middle of a live set. When you switch the FM-1 on, it starts where you were.
 
 ====================================================================
+
+AKAI FIRE (Setup: USB = Fire)
+
+The FM-1 runs an AKAI Fire on its USB port. It gives no power there, so the Fire goes on a USB hub with its own power supply (one that powers its ports without a computer), and the hub on the FM-1. The screen says FIRE CONNECTED. While the port is the Fire's there is no USB audio or MIDI to a computer: send the Force's MIDI clock to the MIDI IN socket (TRS). Back to Audio on (or a new start) gives the port back to the computer, so an update always works. Not tried on a Fire yet.
+  Pads       Four rows, a track each (tracks 1-4; PATTERN DOWN: 2-5, the 303 at the bottom; PATTERN UP: 1-4). A pad is that track's step in the bar shown, as a white key: on (strong); a tap on a lit one: soft, then off (the 303: accent, plain, off). Held, SELECT turned sets its pitch (as in FL Studio's step mode) and the knobs edit it (drums: KNOB 1 strength, KNOB 2 pitch; the 303: KNOB 1 note, KNOB 2 accent, KNOB 3 slide). A pad selects its row's track.
+  Lights     A step lit in its track's colour, bright strong, dim soft; the playhead's column white; a muted track faint. The LED by each row: green, red muted, bright the selected track. PLAY green while playing.
+  SOLO 1-4   The row's track muted / on
+  Knobs      KNOB 1-4 of the page shown. SELECT: turned, the track; pushed, the next page
+  GRID < >   The bar shown; SHIFT + either: follow the playhead; ALT + < / >: undo / redo
+  PATTERN    A new pattern on the selected track (ALT + PATTERN: a new sound)
+  BROWSER    Held, + a pad of the top row 1-8: that bank
+  PLAY STOP REC   Play / stop, stop, REC
+Another USB-MIDI controller on the port plays as MIDI in (below), on the MIDI channel set.
 
 MIDI (USB and the MIDI IN socket)
 

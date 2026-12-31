@@ -1,4 +1,6 @@
-# Wild 0.3.64 - experimental FM-1 firmware
+# Wild 0.4.0 - experimental FM-1 firmware
+
+**0.4.0: An AKAI Fire on the USB port (not tried on a Fire yet).** Setup's KNOB 4 (USB) has a third setting, **Fire**: the FM-1 becomes the host of an AKAI Fire on a USB hub with its own power supply (the FM-1 gives no power on its port). The pads are four tracks' steps for the bar shown (PATTERN DOWN: tracks 2-5, the 303 at the bottom), lit in the tracks' colours with the playhead; SOLO mutes the row's track; the knobs are the page's; PLAY, STOP, REC, GRID < > the bars, PATTERN a new pattern, BROWSER + a top pad a bank. Every start is the computer's port again (updates), and meanwhile there is no USB audio or MIDI to a computer: send the Force's clock to the MIDI IN socket.
 
 **0.3.64: Attack on the drum tracks.** ENV's Sound page, KNOB 1 (where Deviance was): Own is the sound as drawn; turned up, every hit swells in slower, from a few milliseconds (a softer hat) to 400 ms (a percussion that breathes in like a pad). The sound still reaches its full loudness and length: it starts to fade only once it is in.
 
@@ -272,6 +274,7 @@ command.
 | **Banks page (EDIT twice)** | **Sync**: at a change of bank every track in line with track 1 (which goes on as it is). **Switch**: Now, or wait for the 1 of the phrase's next 1, 4 or 8 bars (SEL and the waiting bank's key blink) |
 | **SEL + black 5-9** | Select that track, a quick jump (SEL tapped first or held); nothing is muted |
 | **SEL + white 16** | Chance: a new scene by chance at every press (the bank keeps its original) |
+| **AKAI Fire** (Setup: USB = Fire, on a powered hub) | Pads: a row a track (tracks 1-4; PATTERN DOWN / UP: 2-5 / 1-4), a pad the step of the bar shown, as a white key (held: SELECT its pitch, the knobs the rest, as FL Studio's step edit). SOLO 1-4: the row's track muted. Knobs: KNOB 1-4; SELECT: turned the track, pushed the next page. GRID < >: the bar (SHIFT: follow the playhead; ALT: undo / redo). PATTERN: a new pattern (ALT: a new sound). BROWSER held + top pad 1-8: that bank. PLAY, STOP, REC |
 | **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 

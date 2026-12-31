@@ -50,7 +50,7 @@ enum {
     G_HICUT, G_LOCUT, G_RESO,                        /* the master filter, on everything */
     G_GLUE,                                          /* the bus compressor's amount (a limiter after it) */
     G_PKNOB,                                         /* what the PRESETS encoder turns (ne_pknob_*) */
-    G_USBAUDIO,                                      /* the master output over USB: on / off (CPU) */
+    G_USBAUDIO,                                      /* the USB port: the master output off / on (CPU), or the Fire's */
     G_MUTATE,                                        /* bars 4 and 8: tracks muted / unmuted by chance */
     G_SELMODE,                                       /* what SEL does (the UI's): NE_SEL_* */
     G_SPACE,                                         /* the reverb's room and the delay's time move */
@@ -64,6 +64,7 @@ enum {
     G_NPARAMS
 };
 enum { NE_SEL_CHANCE, NE_SEL_AB, NE_SEL_COPY, NE_SEL_MODES };
+enum { NE_USB_FIRE = 2 };                         /* G_USBAUDIO: the port as the host of an AKAI Fire (not kept at a start) */
 enum { NE_SWITCH_NOW, NE_SWITCH_1, NE_SWITCH_4, NE_SWITCH_8 };   /* at once, or on the 1 of the phrase's next 1 / 4 / 8 bars */
 /* per-track parameters */
 enum {

@@ -49,7 +49,7 @@ static const ne_param_t GP[G_NPARAMS] = {
     [G_RESO] = {"Reso", 0, 100, 0},
     [G_GLUE] = {"Glue", 0, 100, 30},
     [G_PKNOB] = {"Presets", 0, 0, 0},                 /* (hi: NE_PKNOBS - 1, below) */
-    [G_USBAUDIO] = {"USB audio", 0, 1, 1},
+    [G_USBAUDIO] = {"USB", 0, NE_USB_FIRE, 1},     /* audio off, on, the Fire's port (NE_USB_FIRE) */
     [G_MUTATE] = {"Mutate", 0, 100, 0},
     [G_SELMODE] = {"SEL mode", 0, NE_SEL_MODES - 1, NE_SEL_CHANCE},
     [G_SPACE] = {"Space", 0, 100, 0},
@@ -217,7 +217,8 @@ void ne_param_text(int i, int v, char *b)
     switch (i) {
     case G_TEMPO: case G_POLY: itoa_s(v, b); return;
     case G_MIDICH: if (v) itoa_s(v, b); else cpy(b, "All"); return;
-    case G_USBAUDIO: case G_SYNC: cpy(b, v ? "On" : "Off"); return;
+    case G_SYNC: cpy(b, v ? "On" : "Off"); return;
+    case G_USBAUDIO: cpy(b, v == NE_USB_FIRE ? "Fire" : v ? "Audio on" : "Audio off"); return;
     case G_SWITCH: cpy(b, v == NE_SWITCH_1 ? "1 bar" : v == NE_SWITCH_4 ? "4 bars" : v == NE_SWITCH_8 ? "8 bars" : "Now"); return;
     case G_ACIDWAVES: cpy(b, v ? "All" : "Original"); return;
     case G_PFXREL: cpy(b, v == NE_REL_8TH ? "1/8" : v == NE_REL_QUARTER ? "1/4" : v == NE_REL_BAR ? "Bar" : "1/16"); return;
@@ -1338,7 +1339,7 @@ static void gset(int p, int v)
     case G_LEVEL: fm.master = pct(v); break;
     case G_HICUT: case G_LOCUT: case G_RESO: master_filter(); break;
     case G_GLUE: case G_GMIX: case G_GEQ: case G_GCOLOR: case G_GWIDTH: glue_set(); break;
-    case G_USBAUDIO: ne_usb_audio = (uint8_t)v; break;
+    case G_USBAUDIO: ne_usb_audio = v == 1; break;   /* (the Fire's port has no computer to send to) */
     case G_MUTATE: break;                        /* (read at the quarters) */
     case G_RUMBLE: case G_RTONE: case G_RLENGTH: case G_RMOTION: break; /* retired 873 controls */
     case G_SELMODE: case G_ACIDWAVES: case G_SYNC: case G_SWITCH: break;     /* (the UI's) */

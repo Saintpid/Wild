@@ -77,6 +77,29 @@ FM1_INLINE uint32_t fm1_usb_sie_done(void) { return FM1_USB_CON1 & 0x8000u; }
 FM1_INLINE uint32_t fm1_usb_sie_data(void) { return FM1_USB_CON1 & 0xFFu; }
 
 FM1_INLINE void fm1_usb_ep0_buf(void *p) { FM1_USB_EP0_ADR = (uint32_t)(uintptr_t)p; }
+/* Host (A-device) on USB0 (felucca-bsp's, MPL-2.0: Adrien Tibi's host mode additions), the sequence of the AC79
+ * SDK's usb_h_sie_init(0): D+ / D- digital inputs with their pull-downs (USB_IO_CON0 DPDIE DMDIE DPPD DMPD, no
+ * pull-ups), PHY on, SIE out of reset, VBUS valid, CID 0 (A-device). The caller waits >= 20 ms after fm1_usb_reset
+ * and again after this before touching the SIE, then writes DEVCTL = 3 (session + host request). Nothing here
+ * drives VBUS: the port needs power from outside (a powered hub). usb_host.c */
+FM1_INLINE void fm1_usb_host_attach(void *ep0)
+{
+    uint32_t n;
+    FM1_CLK_CON1 &= ~3u;                                /* USB clock = PLL48M */
+    FM1_USB_EP0_ADR = (uint32_t)(uintptr_t)ep0;
+    for (n = 1; n <= 3u; n++)
+        FM1_USB_EP_RADR(n) = (uint32_t)(uintptr_t)ep0;
+    FM1_USB_EP4_RADR = (uint32_t)(uintptr_t)ep0;
+    FM1_USB_CON0 = 0;
+    FM1_USB_CON1 = 0;
+    FM1_USB_IO_CON0 = 0;
+    FM1_USB_IO_CON0 |= (1u << 10) | (1u << 9) | (1u << 5) | (1u << 4);
+    FM1_USB_IO_CON0 &= ~((1u << 11) | (1u << 8));
+    FM1_USB_CON0 |= 0x25u;                              /* PHY_ON | USB_NRST | VBUS */
+}
+/* D+ / D- single-ended levels (CON0 bit 17 / 16): both 0 = nothing attached, else a device pulls one up */
+FM1_INLINE uint32_t fm1_usb_line(void) { return (FM1_USB_CON0 >> 16) & 3u; }
+
 /* EP4 IN (the USB audio stream, isochronous; Felucca 1.0): its DMA address and count have their
  * own registers (SDK usb_set_dma_taddr / usb_write_ep_cnt, id 0, ep 4) */
 #define FM1_USB_EP4_CNT (*(volatile uint32_t *)0x11834u)

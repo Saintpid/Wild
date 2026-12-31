@@ -5,6 +5,32 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.4.0
+
+Firmware identity FM-1_900. An AKAI Fire on the USB port. Not tried on a Fire yet: the first build
+to test with one.
+
+- **Setup, KNOB 4 (USB)** has a third setting, **Fire**. The FM-1's USB port then becomes the host
+  of an AKAI Fire. The FM-1 gives no power on its port, so the Fire goes on a **USB hub with its own
+  power supply**, and the hub on the FM-1. The screen says FIRE CONNECTED.
+- **The pads are your steps.** Four rows, one track each (tracks 1-4; PATTERN DOWN shows 2-5 with
+  the 303 at the bottom), sixteen steps of the bar shown. A pad works like a white key: on, a tap on
+  a lit one makes it soft, then off (the 303: accent, plain, off). Held, as in FL Studio's step
+  mode, **SELECT turns its pitch** and the knobs edit the rest: strength on a drum, accent and slide
+  on the 303.
+- **The lights follow Wild**: steps in their track's colour (bright strong, dim soft), the playhead
+  walking over the pads, muted tracks faint, the LEDs by the rows red for muted, PLAY green while it
+  plays.
+- **SOLO 1-4** mute the rows' tracks, the **four knobs** are the page's KNOB 1-4, **SELECT** picks
+  the track (pushed: the next page), **GRID < >** the bar (SHIFT: follow the playhead, ALT: undo and
+  redo), **PATTERN** a new pattern (ALT: a new sound), **BROWSER** held with a top pad 1-8 a bank,
+  and **PLAY, STOP, REC** what they say.
+- While the port is the Fire's there is no USB audio or MIDI to a computer: send the Force's MIDI
+  clock to the **MIDI IN** socket (TRS). Every start gives the port back to the computer, so updates
+  always work.
+- Another USB-MIDI keyboard or controller on the port plays Wild like MIDI in.
+- The USB host is felucca-bsp's (from Melodee), under MPL-2.0.
+
 ## 0.3.64
 
 Firmware identity FM-1_898. Attack on the drum tracks.
