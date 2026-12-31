@@ -26,10 +26,12 @@ typedef struct {
     uint8_t out_ep;              /* the OUT endpoint of the same interface, 0 = none */
     uint8_t out_type, out_interval;
     uint16_t out_mps;
+    uint8_t bytes;               /* (Wild) plain MIDI bytes on the endpoints, not event packets (uh_bytes_dev) */
 } uh_midi_t;
 
 /* d / len: the configuration descriptor as read (possibly cut short: a descriptor that does not fit is ignored) */
-static int uh_parse_midi(const uint8_t *d, uint32_t len, uh_midi_t *m)
+/* (Wild) any: interface 0's endpoints, its class not HID, storage or hub (a device known by its id, uh_bytes_dev) */
+static int uh_parse_ep(const uint8_t *d, uint32_t len, uh_midi_t *m, int any)
 {
     uint32_t i = 0;
     uint8_t cfg = 0, in_midi = 0;
@@ -45,7 +47,7 @@ static int uh_parse_midi(const uint8_t *d, uint32_t len, uh_midi_t *m)
             m->cfg = cfg;
             m->iface = d[i + 2];
             m->alt = d[i + 3];
-            in_midi = d[i + 5] == 1u && d[i + 6] == 3u && d[i + 7] == 0u;
+            in_midi = any ? !d[i + 2] && !d[i + 3] && d[i + 5] != 3u && d[i + 5] != 8u && d[i + 5] != 9u : d[i + 5] == 1u && d[i + 6] == 3u && d[i + 7] == 0u;
         } else if (d[i + 1] == 5u && l >= 7u && in_midi) {
             uint8_t ea = d[i + 2], type = d[i + 3] & 3u;
             uint16_t mps = (uint16_t)(d[i + 4] | d[i + 5] << 8);
@@ -76,6 +78,46 @@ static int uh_parse_midi(const uint8_t *d, uint32_t len, uh_midi_t *m)
         i += l;
     }
     return m->found;
+}
+#define uh_parse_midi(d, len, m) uh_parse_ep(d, len, m, 0)
+
+/* (Wild) Devices that send plain MIDI bytes on vendor endpoints (Linux: QUIRK_MIDI_RAW_BYTES): Novation's first
+ * Launchpad (1235:000E) */
+static int uh_bytes_id(const uint8_t *dd) { return dd[8] == 0x35u && dd[9] == 0x12u && dd[10] == 0x0Eu && dd[11] == 0; }
+
+/* (Wild) plain MIDI bytes -> event packets: *st the running status (0 none, 0xF0 inside SysEx: dropped), *d1 the
+ * first data byte (0x80: none yet). Returns the packet, or 0 while one is unfinished */
+static uint32_t uh_byte_in(uint8_t b, uint8_t *st, uint8_t *d1)
+{
+    uint32_t s = *st;
+    if (b >= 0xF8u)
+        return 0x0Fu | (uint32_t)b << 8;                /* clock, start, continue, stop: between anything */
+    if (b & 0x80u) {
+        *st = b < 0xF0u || b == 0xF0u ? b : 0;          /* (other system messages: not passed on) */
+        *d1 = 0x80u;
+        return 0;
+    }
+    if (s < 0x80u || s == 0xF0u)
+        return 0;
+    if ((s & 0xE0u) == 0xC0u)                           /* program change, channel pressure: one data byte */
+        return s >> 4 | s << 8 | (uint32_t)b << 16;
+    if (*d1 == 0x80u) {
+        *d1 = b;
+        return 0;
+    }
+    s = s >> 4 | s << 8 | (uint32_t)*d1 << 16 | (uint32_t)b << 24;
+    *d1 = 0x80u;
+    return s;
+}
+
+/* (Wild) an event packet -> its MIDI bytes in b; returns how many (0: none, SysEx is not sent this way) */
+static uint32_t uh_byte_out(uint32_t p, uint8_t *b)
+{
+    uint32_t cin = p & 15u, n = cin == 0xFu || cin == 5u ? 1u : cin == 0xCu || cin == 0xDu || cin == 6u || cin == 2u ? 2u
+                                                       : cin >= 8u || cin == 3u || cin == 4u || cin == 7u ? 3u : 0u, k;
+    for (k = 0; k < n; k++)
+        b[k] = (uint8_t)(p >> (8u * (k + 1u)));
+    return n;
 }
 
 /* A USB-MIDI event packet: cable / CIN, then the MIDI bytes. Channel messages (CIN 8..E whose status matches)

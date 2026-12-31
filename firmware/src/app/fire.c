@@ -28,6 +28,7 @@ static struct {
     uint8_t want;                      /* Setup asks for the port (G_USBAUDIO == NE_USB_FIRE) */
     uint8_t state;                     /* plat_usb_host_state, as last seen */
     uint8_t is_fire;                   /* the device running is a Fire (its name) */
+    uint8_t is_lp;                     /* ... a Launchpad (launchpad.c) */
     uint8_t row0;                      /* the track on the top row: 0 or 1 */
     uint8_t shift, alt, browser;       /* held */
     int8_t pad_down[4];                /* the column held on each row, -1 none */
@@ -261,6 +262,8 @@ static void fire_packet(uint32_t pkt)
     }
 }
 
+#include "launchpad.c"
+
 /* main loop, every input pass: the port as Setup asks, what came, the lights */
 static void fire_poll(void)
 {
@@ -269,17 +272,21 @@ static void fire_poll(void)
     if (want != fire.want) {
         fire.want = (uint8_t)want;
         plat_usb_host(want);
-        say("USB PORT", want ? "FIRE (POWERED HUB)" : "COMPUTER");
+        say("USB PORT", want ? "PADS (POWERED HUB)" : "COMPUTER");
     }
     st = plat_usb_host_state();
     if (st != fire.state) {
         if (st == 2) {
             fire.is_fire = (uint8_t)fire_name_is_fire(plat_usb_host_name());
-            say(fire.is_fire ? "FIRE" : "MIDI DEVICE", fire.is_fire ? "CONNECTED" : plat_usb_host_name());
+            fire.is_lp = (uint8_t)(!fire.is_fire && lp_name_is(plat_usb_host_name()));
+            say(fire.is_fire ? "FIRE" : fire.is_lp ? "LAUNCHPAD" : "MIDI DEVICE",
+                fire.is_fire || fire.is_lp ? "CONNECTED" : plat_usb_host_name());
             if (fire.is_fire)
                 fire_fresh();
+            else if (fire.is_lp)
+                lp_fresh();
         } else if (fire.state == 2) {
-            say("FIRE", "GONE");
+            say("USB DEVICE", "GONE");
         }
         fire.state = (uint8_t)st;
     }
@@ -287,9 +294,13 @@ static void fire_poll(void)
         uint32_t cin = pkt & 15u;
         if (fire.is_fire)
             fire_packet(pkt);
+        else if (fire.is_lp)
+            lp_packet(pkt);
         else if (cin >= 8u || (cin == 0xFu && ((pkt >> 8) & 0xFFu) >= 0xF8u) || (cin == 3u && ((pkt >> 8) & 0xFFu) == 0xF2u))
             midi_pkt(pkt & ~0xF0u);                  /* (another controller: its channel and clock messages) */
     }
     if (st == 2 && fire.is_fire)
         fire_lights();
+    else if (st == 2 && fire.is_lp)
+        lp_lights();
 }

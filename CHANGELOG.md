@@ -5,6 +5,25 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.4.1
+
+Firmware identity FM-1_901. A Novation Launchpad on the USB port too, the first one (2009) included.
+Not tried on a Launchpad yet.
+
+- **Setup, KNOB 4 (USB)** now says **Pads** (it was Fire): an AKAI Fire or a Launchpad, on a USB hub
+  with its own power supply. The screen says LAUNCHPAD CONNECTED.
+- **Two rows a track, four tracks.** The upper row is steps 1-8 of the bar shown, the lower 9-16;
+  a pad works like a white key (on, soft, off; the 303: accent, plain, off). The down arrow shows
+  tracks 2-5 with the 303 at the bottom, up tracks 1-4.
+- **The round buttons on the right**: the upper one of a track's pair mutes it, the lower one
+  selects it, so the FM-1's knobs edit it. **With a step held they set its pitch**: upper up, lower
+  down.
+- **The top row**: left / right the bar (MIXER held: undo / redo), SESSION play (MIXER: REC), USER 1
+  stop, USER 2 a new pattern (MIXER: a new sound). MIXER held with a pad of the top row: banks 1-8.
+- **Lights in red, green and amber**: steps amber (bright strong, dim soft, red when muted), the
+  playhead green, the selected track's quarters faint red.
+- The Launchpad S and Mini (first versions) speak the same language and should work too.
+
 ## 0.4.0
 
 Firmware identity FM-1_900. An AKAI Fire on the USB port. Not tried on a Fire yet: the first build

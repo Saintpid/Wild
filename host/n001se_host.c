@@ -111,6 +111,7 @@ static uint32_t fire_rgb[64];                    /* r << 16 | g << 8 | b */
 static int fire_led[128];
 static uint8_t fire_sx[512];
 static uint32_t fire_sx_n, fire_sysex_count;
+static int lp_got[128];                          /* a Launchpad's: the velocity of note N (row * 16 + col) */
 void plat_usb_host(int on)
 {
     host_want = on != 0;
@@ -129,8 +130,14 @@ int plat_midi_out_room(void) { return 64; }
 static void fire_out(uint32_t pkt)               /* a packet to the device on the port */
 {
     uint32_t cin = pkt & 15u, k, nb = cin == 4u || cin == 7u ? 3u : cin == 6u ? 2u : cin == 5u ? 1u : 0u;
+    if (cin == 9u) {
+        lp_got[(pkt >> 16) & 0x7Fu] = (int)((pkt >> 24) & 0x7Fu);
+        return;
+    }
     if (cin == 0xBu) {
         fire_led[(pkt >> 16) & 0x7Fu] = (int)((pkt >> 24) & 0x7Fu);
+        if (!((pkt >> 16) & 0x7Fu) && !((pkt >> 24) & 0x7Fu))
+            memset(lp_got, 0, sizeof lp_got);    /* a Launchpad's reset */
         if (((pkt >> 16) & 0x7Fu) == 0x7Fu) {    /* all off */
             memset(fire_rgb, 0, sizeof fire_rgb);
             memset(fire_led, 0, sizeof fire_led);
@@ -559,6 +566,12 @@ static int expect(const char *what, const char *val)
         got = fire_rgb[atoi(what + 7) & 63] != 0;
     else if (!strncmp(what, "fireled", 7))       /* the LED of button / CC N (hex) */
         got = fire_led[strtoul(what + 7, 0, 16) & 127];
+    else if (!strncmp(what, "lpled", 5))         /* a Launchpad's note N (decimal): its velocity, 0 off */
+        got = lp_got[atoi(what + 5) & 127];
+    else if (!strncmp(what, "lpg", 3))           /* ... its green, 0-3 */
+        got = lp_got[atoi(what + 3) & 127] >> 4 & 3;
+    else if (!strncmp(what, "lpr", 3))           /* ... its red, 0-3 */
+        got = lp_got[atoi(what + 3) & 127] & 3;
     else if (!strcmp(what, "firesysex"))
         got = (int)fire_sysex_count;
     else if (!strcmp(what, "midi_out"))

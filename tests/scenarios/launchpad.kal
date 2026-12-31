@@ -1,0 +1,120 @@
+# A Novation Launchpad (the first one) on the USB port (Setup KNOB 4: USB = Pads): two rows a track, four tracks;
+# the right buttons mute / select (a step held: its pitch), the top ones rows, bars, PLAY, stop; lit in red / green.
+wait 200
+# an empty start
+press GLO
+tap HOME
+tap HOME
+release GLO
+wait 50
+# Setup: USB -> Pads; the Launchpad on the hub: reset, its lights sent
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 14
+spin K4 1
+wait 20
+expect gpar17 2
+usbhost Launchpad
+wait 50
+expect usbhost 2
+expect lpg8 2
+expect lpr8 0
+# pad 1 of the top row: track 1's step 1, on (strong): bright amber
+fire 90 00 7F
+fire 90 00 00
+wait 50
+expect track 0
+expect step0 1
+expect lpr0 3
+expect lpg0 3
+# the fourth row, pad 6: track 2's step 14 (the lower row: steps 9-16), selected; again: soft (dim), again: off
+fire 90 35 7F
+fire 90 35 00
+wait 50
+expect track 1
+expect step13 1
+expect lpr53 3
+fire 90 35 7F
+fire 90 35 00
+wait 50
+expect step13 1
+expect lpr53 1
+expect lpg53 1
+fire 90 35 7F
+fire 90 35 00
+wait 50
+expect step13 0
+expect lpr53 0
+# track 2's selection light (its lower right button: amber), track 1's off
+expect lpr56 3
+expect lpr24 0
+# the third row's right button: track 2 muted (red), again: on (green)
+fire 90 28 7F
+fire 90 28 00
+wait 30
+expect mute 1
+expect lpr40 3
+expect lpg40 0
+fire 90 28 7F
+fire 90 28 00
+wait 30
+expect mute 0
+expect lpg40 2
+# a step held on track 1 (pad 3), its upper right button twice: pitch +2; the lower once: -1
+tap OCT-
+fire 90 02 7F
+wait 20
+expect track 0
+fire 90 08 7F
+fire 90 08 00
+fire 90 08 7F
+fire 90 08 00
+wait 20
+expect note2 2
+fire 90 18 7F
+fire 90 18 00
+wait 20
+expect note2 1
+fire 90 02 00
+wait 20
+expect step2 1
+expect mute 0
+# SESSION: playing, its light bright green; the playhead green; USER 1: stop
+fire B0 6C 7F
+fire B0 6C 00
+wait 300
+expect playing 1
+expect fireled6C 60
+fire B0 6D 7F
+fire B0 6D 00
+wait 30
+expect playing 0
+expect fireled6C 29
+# down: tracks 2-5, the 303 on the bottom two rows; pad 3 of the seventh row: the 303's step 3 (plain: dim amber)
+fire B0 69 7F
+fire B0 69 00
+wait 30
+fire 90 62 7F
+fire 90 62 00
+wait 50
+expect track 4
+expect aflags2 >0
+expect lpr98 1
+expect lpg98 1
+# MIXER held + the top row's pad 2: bank 2 (empty: not made)
+fire B0 6F 7F
+fire 90 01 7F
+fire 90 01 00
+fire B0 6F 00
+wait 30
+expect bank 0
+# unplugged; back to the computer's port
+usbhost -
+wait 30
+expect usbhost 1
+spin K4 -1
+wait 20
+expect usbhost 0

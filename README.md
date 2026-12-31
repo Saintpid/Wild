@@ -1,4 +1,6 @@
-# Wild 0.4.0 - experimental FM-1 firmware
+# Wild 0.4.1 - experimental FM-1 firmware
+
+**0.4.1: A Novation Launchpad on the USB port too (not tried on one yet).** Setup's KNOB 4 (USB) now says **Pads**: an AKAI Fire or a Launchpad, the first one included, on a powered hub. On the Launchpad two rows are a track (steps 1-8 and 9-16), four tracks; the right buttons mute and select (a step held: its pitch up and down), the top ones the rows, the bars, play, stop and a new pattern; lit in red, green and amber.
 
 **0.4.0: An AKAI Fire on the USB port (not tried on a Fire yet).** Setup's KNOB 4 (USB) has a third setting, **Fire**: the FM-1 becomes the host of an AKAI Fire on a USB hub with its own power supply (the FM-1 gives no power on its port). The pads are four tracks' steps for the bar shown (PATTERN DOWN: tracks 2-5, the 303 at the bottom), lit in the tracks' colours with the playhead; SOLO mutes the row's track; the knobs are the page's; PLAY, STOP, REC, GRID < > the bars, PATTERN a new pattern, BROWSER + a top pad a bank. Every start is the computer's port again (updates), and meanwhile there is no USB audio or MIDI to a computer: send the Force's clock to the MIDI IN socket.
 
@@ -274,7 +276,8 @@ command.
 | **Banks page (EDIT twice)** | **Sync**: at a change of bank every track in line with track 1 (which goes on as it is). **Switch**: Now, or wait for the 1 of the phrase's next 1, 4 or 8 bars (SEL and the waiting bank's key blink) |
 | **SEL + black 5-9** | Select that track, a quick jump (SEL tapped first or held); nothing is muted |
 | **SEL + white 16** | Chance: a new scene by chance at every press (the bank keeps its original) |
-| **AKAI Fire** (Setup: USB = Fire, on a powered hub) | Pads: a row a track (tracks 1-4; PATTERN DOWN / UP: 2-5 / 1-4), a pad the step of the bar shown, as a white key (held: SELECT its pitch, the knobs the rest, as FL Studio's step edit). SOLO 1-4: the row's track muted. Knobs: KNOB 1-4; SELECT: turned the track, pushed the next page. GRID < >: the bar (SHIFT: follow the playhead; ALT: undo / redo). PATTERN: a new pattern (ALT: a new sound). BROWSER held + top pad 1-8: that bank. PLAY, STOP, REC |
+| **AKAI Fire** (Setup: USB = Pads, on a powered hub) | Pads: a row a track (tracks 1-4; PATTERN DOWN / UP: 2-5 / 1-4), a pad the step of the bar shown, as a white key (held: SELECT its pitch, the knobs the rest, as FL Studio's step edit). SOLO 1-4: the row's track muted. Knobs: KNOB 1-4; SELECT: turned the track, pushed the next page. GRID < >: the bar (SHIFT: follow the playhead; ALT: undo / redo). PATTERN: a new pattern (ALT: a new sound). BROWSER held + top pad 1-8: that bank. PLAY, STOP, REC |
+| **Novation Launchpad** (Setup: USB = Pads, on a powered hub; the first one, S, Mini) | Pads: two rows a track (steps 1-8, 9-16 of the bar shown), four tracks (down / up: 2-5 / 1-4), as white keys. Right buttons: upper the pair's track muted, lower selected; a step held: its pitch up / down. Left / right: the bar (MIXER: undo / redo). SESSION: PLAY (MIXER: REC). USER 1: stop. USER 2: a new pattern (MIXER: a new sound). MIXER held + top pad 1-8: that bank |
 | **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 

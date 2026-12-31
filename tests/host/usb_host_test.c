@@ -19,7 +19,7 @@
 #include "fm1_usb.h"
 
 /* ------------------------------------------------------- the devices --- */
-enum { KBD, HUB, STICK, HID, SYN, NDEV };   /* SYN: a second MIDI device (the two-device tests) */
+enum { KBD, HUB, STICK, HID, SYN, LP, NDEV };   /* (Wild) LP: Novation's first Launchpad, plain MIDI bytes */   /* SYN: a second MIDI device (the two-device tests) */
 /* a device the host does not run: the stick, unless the host takes sticks (FELUCCA_USB_HOST_MSC), then a HID keyboard */
 #if FELUCCA_USB_HOST_MSC
 #define UNSUP HID
@@ -34,6 +34,7 @@ typedef struct {
     uint8_t ports;                      /* hub: downstream devices by port (1-based), 0 = empty */
     uint8_t port_dev[8], port_pow[8], port_en[8], port_chg[8];
     uint32_t seen_set_cfg, seen_set_if, seen_probe;
+    uint16_t vid, pid;                  /* (Wild) 0: 1209:0001 */
 } dev_t_;
 static dev_t_ dev[NDEV];
 static uint8_t kbd_cfg[128], stick_cfg[64], hub_cfg[32], syn_cfg[328];
@@ -105,6 +106,11 @@ static void devices_init(void)
     dev[HID] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = hid, .cfglen = 25};
     build_syn_cfg();
     dev[SYN] = (dev_t_){.present = 1, .cls = 0, .mps0 = 64, .cfgd = syn_cfg, .cfglen = sizeof syn_cfg};
+    {   /* (Wild) the Launchpad: one vendor interface, interrupt IN and OUT of 8 bytes */
+        static const uint8_t lp[] = {9, 2, 32, 0, 1, 1, 0, 0x80, 50, 9, 4, 0, 0, 2, 0xFF, 0, 0, 0,
+                                     7, 5, 0x81, 3, 8, 0, 10, 7, 5, 0x02, 3, 8, 0, 10};
+        dev[LP] = (dev_t_){.present = 1, .cls = 0, .mps0 = 8, .cfgd = lp, .cfglen = 32, .vid = 0x1235, .pid = 0x000E};
+    }
     root = -1;
     dflt = 0;
 }
@@ -355,6 +361,10 @@ static int answer(dev_t_ *d, const uint8_t *s)
     if (rt == 0x80 && rq == 6 && (val >> 8) == 1) {
         d->seen_probe++;
         uint8_t dd[18] = {18, 1, 0x00, 0x02, d->cls, 0, 0, d->mps0, 0x09, 0x12, 1, 0, 0, 1, 1, 2, 0, 1};
+        if (d->vid) {                                   /* (Wild) */
+            dd[8] = (uint8_t)d->vid, dd[9] = (uint8_t)(d->vid >> 8);
+            dd[10] = (uint8_t)d->pid, dd[11] = (uint8_t)(d->pid >> 8);
+        }
         memcpy(rsp, dd, 18);
         n = 18;
     } else if (rt == 0x80 && rq == 6 && (val >> 8) == 2) {
@@ -453,7 +463,7 @@ static void deliver_rx_ep(uint32_t ep)   /* an IN request is pending on EP1 / EP
         return;
     }
 #endif
-    if (d == &dev[KBD]) {
+    if (d == &dev[KBD] || d == &dev[LP]) {           /* ((Wild) the Launchpad: the same queue) */
         q = rx_q; qn = rx_n; head = &rx_head; tail = &rx_tail;
     } else if (d == &dev[SYN]) {
         q = syn_q; qn = syn_n; head = &syn_head; tail = &syn_tail;
@@ -716,6 +726,13 @@ static void push_packet(uint32_t pkt)
     q[2] = (uint8_t)(pkt >> 16);
     q[3] = (uint8_t)(pkt >> 24);
     rx_n[rx_head % 8] = 4;
+    rx_head++;
+}
+
+static void push_bytes(const uint8_t *b, uint8_t n)  /* (Wild) a plain-bytes device's packet */
+{
+    memcpy(rx_q[rx_head % 8], b, n);
+    rx_n[rx_head % 8] = n;
     rx_head++;
 }
 
@@ -1147,6 +1164,55 @@ static void ack_tx(void)
     regs[1][17] = 0;                                   /* ACK empties the FIFO and clears TXPKTRDY */
 }
 
+/* (Wild) Novation's first Launchpad (1235:000E): plain MIDI bytes both ways, running status and messages split
+ * over packets made whole; a vendor interface with another id stays unrun */
+static void test_launchpad(void)
+{
+    static const uint8_t a[] = {0x90, 0x00, 0x7F, 0x10, 0x7F, 0xF8}, b[] = {0xB0, 0x68}, c[] = {0x7F, 0xF0, 0x01, 0xF7};
+    const uint8_t *o;
+    uint32_t p = 0;
+    connect(LP);
+    host_on();
+    assert(enumerate() && uh_d[0].bytes && uh_d[0].out_mps == 8);
+    uh.msg = 0;
+    usb_host_raw(1);
+    push_bytes(a, sizeof a);
+    push_bytes(b, sizeof b);
+    push_bytes(c, sizeof c);
+    poll_n(12);
+    assert(usb_host_rx(&p) && p == 0x7F009009u);
+    assert(usb_host_rx(&p) && p == 0x7F109009u);        /* running status */
+    assert(usb_host_rx(&p) && p == 0x0000F80Fu);
+    assert(usb_host_rx(&p) && p == 0x7F68B00Bu);        /* across two packets */
+    assert(!usb_host_rx(&p));                           /* (its SysEx: dropped) */
+    usb_host_raw(0);
+    /* out: the bytes, as many whole messages as 8 bytes hold */
+    assert(midi_out_try(0x7C219009u) && midi_out_try(0x3368B00Bu) && midi_out_try(0x0F229009u));
+    usb_poll();
+    o = ep_tadr[1];
+    assert(ep_cnt[1] == 6 && uh_d[0].tx_count == 2);
+    assert(o[0] == 0x90 && o[1] == 0x21 && o[2] == 0x7C && o[3] == 0xB0 && o[4] == 0x68 && o[5] == 0x33);
+    regs[1][17] = 0;
+    usb_poll();
+    o = ep_tadr[1];
+    assert(ep_cnt[1] == 3 && o[0] == 0x90 && o[1] == 0x22 && o[2] == 0x0F);
+    regs[1][17] = 0;
+    usb_poll();
+    assert(mo_r == mo_w);
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+    uh.msg = 0;
+    /* another id: not run */
+    connect(LP);
+    dev[LP].pid = 0x0020;
+    host_on();
+    assert(!enumerate());
+    usb_host_switch(0);
+    usb_host_task(fm1_ms);
+    uh.msg = 0;
+    puts("USB host: a Launchpad's plain MIDI bytes, in and out; another id not run: OK");
+}
+
 static void recover_host(void)
 {
     usb_host_task(fm1_ms);
@@ -1302,6 +1368,7 @@ int main(void)                                          /* (Wild) the MIDI devic
     test_keyboard(0);
     test_keyboard(1);
     test_raw();
+    test_launchpad();
     test_no_midi();
     test_idle_hub(0);
     test_idle_hub(1);

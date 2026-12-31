@@ -218,7 +218,7 @@ void ne_param_text(int i, int v, char *b)
     case G_TEMPO: case G_POLY: itoa_s(v, b); return;
     case G_MIDICH: if (v) itoa_s(v, b); else cpy(b, "All"); return;
     case G_SYNC: cpy(b, v ? "On" : "Off"); return;
-    case G_USBAUDIO: cpy(b, v == NE_USB_FIRE ? "Fire" : v ? "Audio on" : "Audio off"); return;
+    case G_USBAUDIO: cpy(b, v == NE_USB_FIRE ? "Pads" : v ? "Audio on" : "Audio off"); return;
     case G_SWITCH: cpy(b, v == NE_SWITCH_1 ? "1 bar" : v == NE_SWITCH_4 ? "4 bars" : v == NE_SWITCH_8 ? "8 bars" : "Now"); return;
     case G_ACIDWAVES: cpy(b, v ? "All" : "Original"); return;
     case G_PFXREL: cpy(b, v == NE_REL_8TH ? "1/8" : v == NE_REL_QUARTER ? "1/4" : v == NE_REL_BAR ? "Bar" : "1/16"); return;

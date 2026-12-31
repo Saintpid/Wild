@@ -80,6 +80,7 @@ typedef struct {                                        /* one device's MIDI end
     uint8_t dev;                                        /* its address */
     volatile uint8_t run;                               /* TIMER5 polls its endpoints */
     uint8_t in_ep, out_mps, tx_count, tx_errors;
+    uint8_t bytes, rx_st, rx_d1;                        /* (Wild) plain MIDI bytes (uh_midi_t.bytes), their parse */
     volatile uint8_t errors;
     uint32_t tx_ms;
     volatile uint32_t pkts, events;
@@ -99,6 +100,11 @@ typedef struct {                                        /* one device's MIDI end
     char name[32];
 #endif
 } uh_dev_t;
+#if FELUCCA_USB_HOST_RAW
+#define UH_IS_RAW(e) ((e)->raw)
+#else
+#define UH_IS_RAW(e) 0
+#endif
 
 static uint8_t uh_rx[UH_DEVS][64 + 4] __attribute__((aligned(4)));
 #if UH_DEVS > 1
@@ -346,6 +352,15 @@ static void uh_name_read(uint8_t addr, uint8_t mps, char *name)   /* main loop, 
 #endif
 
 /* ---------------------------------------------------- enumeration --- */
+/* (Wild) a plain-bytes MIDI device (uh_bytes_id): its interface 0's endpoints */
+static int uh_bytes_dev(uint8_t addr, uint8_t mps, uint32_t total, uh_midi_t *m)
+{
+    uint8_t dd[18];
+    if (!uh_parse_ep(uh_cfg, total, m, 1) || uh_ctl(addr, 0x80, 6, 0x0100, 0, 18, dd, mps) < 12 || !uh_bytes_id(dd))
+        return 0;
+    m->bytes = 1;
+    return 1;
+}
 static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m);
 
 /* The device at address 0 (just reset): give it an address, read its configuration, and if it has a USB-MIDI
@@ -391,7 +406,7 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     }
     if (cls == 9u)                                      /* a hub */
         return FELUCCA_USB_HOST_HUB && depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
-    if (!FELUCCA_USB_HOST_MIDI || !uh_parse_midi(uh_cfg, total, m)) {
+    if (!FELUCCA_USB_HOST_MIDI || (!uh_parse_midi(uh_cfg, total, m) && !uh_bytes_dev(addr, mps, total, m))) {
 #if FELUCCA_USB_HOST_MSC
         uh_msc_t ms;
         if (!uh_parse_msc(uh_cfg, total, &ms) || uh_ctl(addr, 0x00, 9, ms.cfg, 0, 0, 0, mps) < 0)
@@ -536,6 +551,9 @@ static void uh_start_ep(uint32_t i, const uh_midi_t *m)
     e->in_ep = m->in_ep;
     e->out_mps = (uint8_t)m->out_mps;
     e->tx_count = e->tx_errors = 0;
+    e->bytes = m->bytes;
+    e->rx_st = 0;
+    e->rx_d1 = 0x80u;
 #if FELUCCA_USB_HOST_RAW
     e->raw_r = e->raw_w;
 #endif
@@ -920,9 +938,21 @@ static void uh_fail(void)
  * a stall, repeated errors or 500 ms without completion hands recovery to the main loop. Never wait here.
  * Two devices: a device's own ring (usb_host_tx_dev) first, then midi_out_q if it is the one midi_out_q goes to;
  * one USB packet takes from one of them only. */
+/* one packet into the OUT buffer: its four bytes, or (Wild) a plain-bytes device's MIDI bytes; returns how many */
+static uint32_t uh_put(const uh_dev_t *e, uint8_t *b, uint32_t p)
+{
+    if (e->bytes)
+        return uh_byte_out(p, b);
+    b[0] = (uint8_t)p;
+    b[1] = (uint8_t)(p >> 8);
+    b[2] = (uint8_t)(p >> 16);
+    b[3] = (uint8_t)(p >> 24);
+    return 4u;
+}
+
 static void uh_tx_poll(uh_dev_t *e, uint32_t i)
 {
-    uint32_t csr = sie_rd(S_TXCSR1), n = 0;
+    uint32_t csr = sie_rd(S_TXCSR1), n = 0, c = 0;   /* (Wild) c: the packets in it, n: its bytes */
     uint8_t *buf = ep1tx;
     (void)i;
     if (e->tx_count) {
@@ -952,72 +982,76 @@ static void uh_tx_poll(uh_dev_t *e, uint32_t i)
     if (i)
         buf = uh_tx2;
     e->tx_own = 1;
-    while (e->txq_r + n / 4u != e->txq_w && n + 4u <= e->out_mps) {
-        uint32_t p = e->txq[(e->txq_r + n / 4u) % UH_TXQ];
-        buf[n] = (uint8_t)p;
-        buf[n + 1] = (uint8_t)(p >> 8);
-        buf[n + 2] = (uint8_t)(p >> 16);
-        buf[n + 3] = (uint8_t)(p >> 24);
-        n += 4u;
+    while (e->txq_r + c != e->txq_w && n + 4u <= e->out_mps) {
+        n += uh_put(e, buf + n, e->txq[(e->txq_r + c) % UH_TXQ]);
+        c++;
     }
-    if (!n && uh.midi_to == i) {
+    if (!c && uh.midi_to == i) {
         e->tx_own = 0;
 #endif
-        while (mo_r + n / 4u != mo_w && n + 4u <= e->out_mps) {
-            uint32_t p = midi_out_q[(mo_r + n / 4u) % MQ];
-            buf[n] = (uint8_t)p;
-            buf[n + 1] = (uint8_t)(p >> 8);
-            buf[n + 2] = (uint8_t)(p >> 16);
-            buf[n + 3] = (uint8_t)(p >> 24);
-            n += 4u;
+        while (mo_r + c != mo_w && n + 4u <= e->out_mps) {
+            n += uh_put(e, buf + n, midi_out_q[(mo_r + c) % MQ]);
+            c++;
         }
 #if UH_DEVS > 1
     }
 #endif
-    if (!n) return;
-    e->tx_count = (uint8_t)(n / 4u);
+    if (!c) return;
+    e->tx_count = (uint8_t)c;
     e->tx_ms = fm1_ms;
     fm1_usb_ep_send(i + 1u, buf, n);
     sie_wr(S_TXCSR1, 0x01u);
 }
 
-/* A packet is in uh_rx[i]: to the application's ring (raw) or the MIDI input ring. 0 = no room: it stays in the endpoint. */
+/* one event packet that came: to the application's ring (raw) or the MIDI input ring */
+static void uh_rx_one(uh_dev_t *e, uint32_t p)
+{
+#if FELUCCA_USB_HOST_RAW
+    if (e->raw) {                                       /* the application's: every packet as it came (usb_host_raw) */
+        if (!(p & 15u))
+            return;                                     /* (CIN 0: padding) */
+        e->raw_q[e->raw_w % UH_RAW_N] = p;
+        RING_PUBLISH();
+        e->raw_w++;
+        e->events++;
+        return;
+    }
+#endif
+    p = uh_midi_ok(p);
+    if (p) {
+        midi_enqueue(p, 1u);
+        e->events++;
+    }
+}
+
+/* A packet is in uh_rx[i]: its events to uh_rx_one. 0 = no room: it stays in the endpoint. (Wild) A plain-bytes
+ * device's bytes are made packets first, a byte at most a packet. */
 static int uh_rx_take(uh_dev_t *e, uint32_t i)
 {
     const uint8_t *rx = uh_rx[i];
-    uint32_t n = sie_rd(S_RXCOUNT1) | (sie_rd(S_RXCOUNT2) << 8), k;
+    uint32_t n = sie_rd(S_RXCOUNT1) | (sie_rd(S_RXCOUNT2) << 8), k, need;
     if (n > 64u)
         n = 64u;
+    need = e->bytes ? n : 16u;
     fm1_usb_rx_sync();
 #if FELUCCA_USB_HOST_RAW
-    if (e->raw) {                                       /* the application's: every packet as it came (usb_host_raw) */
-        if (UH_RAW_N - (e->raw_w - e->raw_r) < 16u)
-            return 0;                                   /* its ring too full: the packet stays, retried next poll */
-        for (k = 0; k + 3u < n; k += 4u) {
-            uint32_t p = (uint32_t)rx[k] | (uint32_t)rx[k + 1] << 8 | (uint32_t)rx[k + 2] << 16 |
-                         (uint32_t)rx[k + 3] << 24;
-            if (!(p & 15u))
-                continue;                               /* (CIN 0: padding) */
-            e->raw_q[e->raw_w % UH_RAW_N] = p;
-            RING_PUBLISH();
-            e->raw_w++;
-            e->events++;
-        }
-    } else
+    if (e->raw && UH_RAW_N - (e->raw_w - e->raw_r) < need)
+        return 0;                                       /* its ring too full: the packet stays, retried next poll */
 #endif
-    {
 #ifndef FELUCCA_LOADER
-        if (MQ - (mi_w - mi_r) < EP1_ROOM)
-            return 0;                                   /* ring too full: the packet stays, retried next poll */
+    if (!UH_IS_RAW(e) && MQ - (mi_w - mi_r) < (need > EP1_ROOM ? need : EP1_ROOM))
+        return 0;                                       /* ring too full: the packet stays, retried next poll */
 #endif
-        for (k = 0; k + 3u < n; k += 4u) {
-            uint32_t p = uh_midi_ok((uint32_t)rx[k] | (uint32_t)rx[k + 1] << 8 |
-                                    (uint32_t)rx[k + 2] << 16 | (uint32_t)rx[k + 3] << 24);
-            if (p) {
-                midi_enqueue(p, 1u);
-                e->events++;
-            }
+    if (e->bytes) {
+        for (k = 0; k < n; k++) {
+            uint32_t p = uh_byte_in(rx[k], &e->rx_st, &e->rx_d1);
+            if (p)
+                uh_rx_one(e, p);
         }
+    } else {
+        for (k = 0; k + 3u < n; k += 4u)
+            uh_rx_one(e, (uint32_t)rx[k] | (uint32_t)rx[k + 1] << 8 | (uint32_t)rx[k + 2] << 16 |
+                             (uint32_t)rx[k + 3] << 24);
     }
     e->pkts++;
     e->errors = 0;

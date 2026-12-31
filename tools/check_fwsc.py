@@ -90,7 +90,7 @@ def app_area(flash):
 def check(path, app=None):
     print(f"{path}")
     p = unpack(path)
-    ok(p["product"].startswith("FM-1_8"), f"identity {p['product']!r} (FM-1_8...: a Felucca-family package)")
+    ok(p["product"][:6] in ("FM-1_8", "FM-1_9"), f"identity {p['product']!r} (FM-1_8.. / FM-1_9..: a Felucca-family package)")
     ok(p["hdr_ok"] and p["list_ok"], "UFW header and file list CRCs")
     ok(set(p["files"]) == {"flash.bin", "ota.bin"}, f"files: {sorted(p['files'])}")
     for n, (d, c) in p["files"].items():
