@@ -635,9 +635,9 @@ static void select_track(int t)
 static void bank_key(int w);
 static int sel_held(void);
 static void list_key(int w);
+static void step_down(int w);
 static void white_down(int w)
 {
-    int t = ui.track, s;
     if ((sel_held() || ui.bank_select) && !ui.list) {                    /* SEL held: the banks */
         bank_key(w);
         return;
@@ -658,6 +658,12 @@ static void white_down(int w)
         }
         return;
     }
+    step_down(w);
+}
+/* a step's key (or a Fire's pad) down: the selected track's step w of the bar shown, on (strong) or held */
+static void step_down(int w)
+{
+    int t = ui.track, s;
     if (w >= tbar(t)) {
         say("TRIPLETS", "12 STEPS A BAR");
         return;
@@ -700,12 +706,22 @@ static void perf_up(uint16_t m)
             ne_perf(f, 0);
     ui.perf_held &= (uint16_t)~m;
 }
+static void step_up(int w);
 static void white_up(int w)
 {
     int t = ui.track;
     if (w >= LIVE_SOUNDS && w - LIVE_SOUNDS < NE_PFX)
         perf_up((uint16_t)(1u << (w - LIVE_SOUNDS)));   /* (whatever the mode now: a held one ends) */
-    if (ui.live || ui.list || ui.held_step < 0 || ui.held_step % tbar(t) != w)
+    if (ui.live || ui.list)
+        return;
+    (void)t;
+    step_up(w);
+}
+/* ...and up: a tap on a lit step takes its strength down (strong, soft, off; acid: accent, plain, off) */
+static void step_up(int w)
+{
+    int t = ui.track;
+    if (ui.held_step < 0 || ui.held_step % tbar(t) != w)
         return;
     if (ui.held_was_on && !ui.held_edited) {       /* a strength down: strong, soft, off (acid: accent, plain, off) */
         if (t == NE_ACID && ui.held_flags & NACID_ACCENT)
@@ -1606,23 +1622,30 @@ static void midi_cc(uint32_t cc, uint32_t v)
     }
 }
 
+static void midi_pkt(uint32_t pkt);
 static void midi_in(void)
 {
     uint32_t pkt;
-    while (plat_midi_in(&pkt)) {
+    while (plat_midi_in(&pkt))
+        midi_pkt(pkt);
+}
+/* one USB-MIDI event packet (USB, the TRS jack, or a controller on the Fire's port that is not a Fire) */
+static void midi_pkt(uint32_t pkt)
+{
+    {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, type = st & 0xF0u;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {   /* clock: tempo, start, stop */
             ne_clock(st == 0xF8u ? NE_CLK_TICK : st == 0xFAu ? NE_CLK_START : st == 0xFBu ? NE_CLK_CONTINUE : NE_CLK_STOP);
-            continue;
+            return;
         }
         if (st == 0xF2u) {                                  /* Song Position: where Continue starts */
             ne_song_pos((int)(d1 | d2 << 7));
-            continue;
+            return;
         }
         if (st >= 0xF0u)
-            continue;                                       /* sysex and the rest: not ours */
+            return;                                       /* sysex and the rest: not ours */
         if (proj.g[G_MIDICH] && (st & 0x0Fu) + 1u != (uint32_t)proj.g[G_MIDICH])
-            continue;
+            return;
         if (type == 0x90u && d2 && d1 >= 12u && d1 <= 19u) {
             int n = (int)d1 - 12;                    /* C-1..G-1: bank 1..8 */
             ui.list = L_NONE;
@@ -1684,6 +1707,46 @@ static void mixer_turn(int channel, int32_t delta)
     if (channel == NE_ACID) knob_set(k, value);
     else tpar_set(channel, T_LEVEL, value);
 }
+
+/* SELECT, ALGO and KNOB 1-4 turned (the panel's, or a Fire's) */
+static void select_turned(int32_t e)
+{
+    if (mixer_open) mixer_turn(0, e);
+    else if (ui.list)
+        list_move(e > 0 ? 1 : -1);
+    else if (proj.g[G_SKNOB])
+        turn(EN_SELECT, ne_pknob_target(proj.g[G_SKNOB]-1), e);
+    else
+        select_track(ui.track + (e > 0 ? 1 : -1));
+}
+static void algo_turned(int32_t e)
+{
+    if (proj.g[G_AKNOB])
+        turn(EN_ALGO, ne_pknob_target(proj.g[G_AKNOB]-1), e);
+    else {
+        int v = ui.view;
+        do
+            v = (v + (e > 0 ? 1 : NVIEWS - 1)) % NVIEWS;
+        while (!view_here(v));
+        set_view(v);
+    }
+}
+static void knob_turned(int i, int32_t e)
+{
+    if (mixer_open) {
+        mixer_turn(i + 1, e);
+    } else if (ui.held_step >= 0 && !ui.live && ui.track == NE_ACID)
+        acid_step_edit(i, e);
+    else if (ui.held_step >= 0 && !ui.live)
+        step_edit(i, e);
+    else
+        turn(EN_K1 + i, view_knob(i), e);
+    ui.touched = (int8_t)i;
+    ui.touch_until = plat_ms() + 1200u;
+    ui.act_t = plat_ms();
+}
+
+#include "fire.c"
 
 static void input(void)
 {
@@ -1773,26 +1836,11 @@ static void input(void)
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     midi_in();
-    if ((e = plat_enc(EN_SELECT)) != 0) {
-        if (mixer_open) mixer_turn(0, e);
-        else if (ui.list)
-            list_move(e > 0 ? 1 : -1);
-        else if (proj.g[G_SKNOB])
-            turn(EN_SELECT, ne_pknob_target(proj.g[G_SKNOB]-1), e);
-        else
-            select_track(ui.track + (e > 0 ? 1 : -1));
-    }
-    if ((e = plat_enc(EN_ALGO)) != 0) {              /* the pages */
-        if (proj.g[G_AKNOB])
-            turn(EN_ALGO, ne_pknob_target(proj.g[G_AKNOB]-1), e);
-        else {
-            int v = ui.view;
-            do
-                v = (v + (e > 0 ? 1 : NVIEWS - 1)) % NVIEWS;
-            while (!view_here(v));
-            set_view(v);
-        }
-    }
+    fire_poll();
+    if ((e = plat_enc(EN_SELECT)) != 0)
+        select_turned(e);
+    if ((e = plat_enc(EN_ALGO)) != 0)                /* the pages */
+        algo_turned(e);
     if ((e = plat_enc(EN_PRESET)) != 0) {
         int k = ne_pknob_target(proj.g[G_PKNOB]);   /* (NE_PK_TRACK is KT: the selected track's) */
         if (ui.list)
@@ -1801,19 +1849,8 @@ static void input(void)
             turn(EN_PRESET, k, e);
     }
     for (i = 0; i < 4; i++)
-        if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            if (mixer_open) {
-                mixer_turn((int)i + 1, e);
-            } else if (ui.held_step >= 0 && !ui.live && ui.track == NE_ACID)
-                acid_step_edit((int)i, e);
-            else if (ui.held_step >= 0 && !ui.live)
-                step_edit((int)i, e);
-            else
-                turn(EN_K1 + (int)i, view_knob((int)i), e);
-            ui.touched = (int8_t)i;
-            ui.touch_until = plat_ms() + 1200u;
-            ui.act_t = plat_ms();
-        }
+        if ((e = plat_enc(EN_K1 + (int)i)) != 0)
+            knob_turned((int)i, e);
 }
 
 /* ------------------------------------------------------------- screen --- */

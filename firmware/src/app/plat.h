@@ -36,6 +36,14 @@ void plat_leds(uint32_t buttons, uint32_t keys, uint32_t dim_keys, uint32_t fain
 /* USB MIDI, 4-byte USB-MIDI event packets (cable 0) */
 int plat_midi_in(uint32_t *pkt);       /* 1 = got one (called from the audio ISR) */
 void plat_midi_out(uint32_t pkt);      /* queue one (audio ISR or main loop) */
+int plat_midi_out_room(void);          /* packets plat_midi_out can still queue now (0: no one to send to) */
+/* the USB port as a host (Wild: an AKAI Fire on a powered hub; the port gives no 5 V). Boot is the device; while a
+ * host there is no USB-MIDI or audio to a computer. The controller's packets come raw (every cable, SysEx too) through
+ * plat_usb_host_in, not plat_midi_in; plat_midi_out goes to it */
+void plat_usb_host(int on);            /* main loop: ask for host (1) or device (0) */
+int plat_usb_host_state(void);         /* 0 device, 1 host with nothing running, 2 a MIDI device running */
+const char *plat_usb_host_name(void);  /* the running device's product string ("" none) */
+int plat_usb_host_in(uint32_t *pkt);   /* 1 = got one (one reader) */
 
 /* persistent storage (Felucca storage.c objects: A/B sectors, CRC, torn-write safe) */
 int plat_store_load(uint32_t obj, void *dst, uint32_t max);   /* bytes loaded, < 0 = none / bad */

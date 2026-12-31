@@ -271,6 +271,8 @@ int project_load(void)
     }
     if (n >= 8 && project_valid(n)) {
         proj_has_state = 1;
+        if (proj.g[G_USBAUDIO] == NE_USB_FIRE)
+            proj.g[G_USBAUDIO] = 1;                  /* every start is the computer's port (updates), the audio on */
         return 0;
     }
     project_defaults();

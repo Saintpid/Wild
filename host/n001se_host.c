@@ -102,8 +102,71 @@ int plat_midi_in(uint32_t *pkt)
     *pkt = min_q[mi_r++ % MQ];
     return 1;
 }
+/* the USB port as a host (Wild's Fire): a scripted device (usbhost NAME / usbhost -, fire S D1 D2), and what the
+ * firmware sends it read back as a Fire would: its pads' colours from the SysEx, its button LEDs from the CCs */
+static int host_want, host_dev;                  /* asked for; a device plugged in (on the hub) */
+static char host_name[32];
+static uint32_t host_q[64], host_w, host_r;
+static uint32_t fire_rgb[64];                    /* r << 16 | g << 8 | b */
+static int fire_led[128];
+static uint8_t fire_sx[512];
+static uint32_t fire_sx_n, fire_sysex_count;
+static int lp_got[128];                          /* a Launchpad's: the velocity of note N (row * 16 + col) */
+void plat_usb_host(int on)
+{
+    host_want = on != 0;
+    host_r = host_w;
+}
+int plat_usb_host_state(void) { return !host_want ? 0 : host_dev ? 2 : 1; }
+const char *plat_usb_host_name(void) { return plat_usb_host_state() == 2 ? host_name : ""; }
+int plat_usb_host_in(uint32_t *pkt)
+{
+    if (host_r == host_w || plat_usb_host_state() != 2)
+        return 0;
+    *pkt = host_q[host_r++ % 64u];
+    return 1;
+}
+int plat_midi_out_room(void) { return 64; }
+static void fire_out(uint32_t pkt)               /* a packet to the device on the port */
+{
+    uint32_t cin = pkt & 15u, k, nb = cin == 4u || cin == 7u ? 3u : cin == 6u ? 2u : cin == 5u ? 1u : 0u;
+    if (cin == 9u) {
+        lp_got[(pkt >> 16) & 0x7Fu] = (int)((pkt >> 24) & 0x7Fu);
+        return;
+    }
+    if (cin == 0xBu) {
+        fire_led[(pkt >> 16) & 0x7Fu] = (int)((pkt >> 24) & 0x7Fu);
+        if (!((pkt >> 16) & 0x7Fu) && !((pkt >> 24) & 0x7Fu))
+            memset(lp_got, 0, sizeof lp_got);    /* a Launchpad's reset */
+        if (((pkt >> 16) & 0x7Fu) == 0x7Fu) {    /* all off */
+            memset(fire_rgb, 0, sizeof fire_rgb);
+            memset(fire_led, 0, sizeof fire_led);
+        }
+        return;
+    }
+    for (k = 0; k < nb; k++) {
+        uint8_t b = (uint8_t)(pkt >> (8u * (k + 1u)));
+        if (b == 0xF0u)
+            fire_sx_n = 0;
+        if (fire_sx_n < sizeof fire_sx)
+            fire_sx[fire_sx_n++] = b;
+        if (b == 0xF7u && fire_sx_n > 8 && fire_sx[1] == 0x47 && fire_sx[2] == 0x7F && fire_sx[3] == 0x43 &&
+            fire_sx[4] == 0x65) {
+            uint32_t len = (uint32_t)fire_sx[5] << 7 | fire_sx[6], i;
+            if (len + 8u != fire_sx_n)
+                fprintf(stderr, "fire: pad SysEx length %u in %u bytes\n", len, fire_sx_n);
+            for (i = 7; i + 4u <= fire_sx_n - 1u; i += 4u)
+                fire_rgb[fire_sx[i] & 63u] = (uint32_t)fire_sx[i + 1] << 16 | (uint32_t)fire_sx[i + 2] << 8 | fire_sx[i + 3];
+            fire_sysex_count++;
+        }
+    }
+}
 void plat_midi_out(uint32_t pkt)
 {
+    if (plat_usb_host_state() == 2) {
+        fire_out(pkt);
+        return;
+    }
     midi_out_count++;
     if (((pkt >> 8) & 0xFF) == 0xF8) {
         clock_out_count++;
@@ -495,6 +558,22 @@ static int expect(const char *what, const char *val)
         got = ui.dirty;
     else if (!strcmp(what, "store_writes"))
         got = (int)store_writes;
+    else if (!strcmp(what, "usbhost"))          /* the port: 0 the computer's, 1 a host, 2 a device running */
+        got = plat_usb_host_state();
+    else if (!strncmp(what, "firepad", 7))       /* pad N's colour on the Fire, r << 16 | g << 8 | b */
+        got = (int)fire_rgb[atoi(what + 7) & 63];
+    else if (!strncmp(what, "firelit", 7))       /* 1: pad N lit */
+        got = fire_rgb[atoi(what + 7) & 63] != 0;
+    else if (!strncmp(what, "fireled", 7))       /* the LED of button / CC N (hex) */
+        got = fire_led[strtoul(what + 7, 0, 16) & 127];
+    else if (!strncmp(what, "lpled", 5))         /* a Launchpad's note N (decimal): its velocity, 0 off */
+        got = lp_got[atoi(what + 5) & 127];
+    else if (!strncmp(what, "lpg", 3))           /* ... its green, 0-3 */
+        got = lp_got[atoi(what + 3) & 127] >> 4 & 3;
+    else if (!strncmp(what, "lpr", 3))           /* ... its red, 0-3 */
+        got = lp_got[atoi(what + 3) & 127] & 3;
+    else if (!strcmp(what, "firesysex"))
+        got = (int)fire_sysex_count;
     else if (!strcmp(what, "midi_out"))
         got = (int)midi_out_count;
     else if (!strcmp(what, "playing"))
@@ -796,6 +875,14 @@ int main(int argc, char **argv)
             uint32_t s = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
             uint32_t cin = s >= 0xF0 ? 0x0F : s >> 4;
             min_q[mi_w++ % MQ] = cin | s << 8 | d1 << 16 | d2 << 24;
+        } else if (!strcmp(cmd, "usbhost")) {      /* a device on the port's hub: its name, or - none */
+            host_dev = strcmp(a, "-") != 0;
+            snprintf(host_name, sizeof host_name, "%s", host_dev ? a : "");
+            for (char *q = host_name; *q; q++)
+                if (*q == '_') *q = ' ';
+        } else if (!strcmp(cmd, "fire")) {         /* a packet from it: status, data 1, data 2 (hex) */
+            uint32_t s = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
+            host_q[host_w++ % 64u] = (s >> 4) | s << 8 | d1 << 16 | d2 << 24;
         } else if (!strcmp(cmd, "clock")) {        /* N ticks, MS apart */
             int n = atoi(a), gap = atoi(b);
             for (; n > 0; n--) {

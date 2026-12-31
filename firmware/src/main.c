@@ -36,6 +36,12 @@ static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ?
 #define OM_UAC 1                  /* USB audio input: the master output, recordable over the cable */
 #endif
 #define FELUCCA_UAC OM_UAC
+#ifndef OM_USB_HOST
+#define OM_USB_HOST 1             /* the port as the host of an AKAI Fire (Setup's USB row; boot is always the device) */
+#endif
+#define FELUCCA_USB_HOST OM_USB_HOST
+#define FELUCCA_USB_HOST_NAME 1
+#define UH_POOL OM_POOL           /* the host's configuration buffer: in the pool */   /* its product string: a Fire is told by its name */
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_800"     /* package identity (tools/build.py) */
 #endif

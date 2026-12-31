@@ -15,6 +15,8 @@ complete corresponding source under the same licence.
 | `web/emu/` (FiMba-1's browser version, not yet ported: it still builds the kalimba) | FiMba-1 | GPL-3.0-only |
 | Platform tests (`tests/host/{fastmath,encoder,uac,trs}_test.c`, `tests/{storage,ota,ldr}_test.c`, `tests/install_test.py`) | FoMni / Felucca | GPL-3.0-only |
 | The simulated FM-1 for the web installer's tests (`tests/web/fake_fm1.mjs`) and the installer panel's protocol use (`web/fm1ota.js`, `web/fm1pkg.js`, inlined into the page) | Felucca's `web/test_web.mjs` and update modules, by way of FoMni's web installer | GPL-3.0-only |
+| The USB-MIDI host: `firmware/src/usb_host.c`, `firmware/src/usb_host_desc.h`, `tests/host/usb_host_test.c`, the host additions in `firmware/hal/fm1_usb.h` | [felucca-bsp](https://github.com/hugelton/felucca-bsp) (commit 9baba54), ported from [Melodee](https://github.com/keremimo/melodee), Copyright (C) 2026 Kerem Kilic (Ellic Studio), Adrien Tibi (Recursive Field Instruments); changes for Wild marked "(Wild)" | MPL-2.0 (<https://mozilla.org/MPL/2.0/>), GPL-compatible: the firmware as a whole stays GPL-3.0-only |
+| `firmware/src/app/fire.c` (the AKAI Fire), its scenario `tests/scenarios/fire.kal` | Wild | GPL-3.0-only |
 | Everything else: the FM engine, the sequencer and the effects (`firmware/src/dsp/{n001se,nfm,nseq,nfx}.{c,h}`), the UI's instrument, `tests/host/n001se_test.c`, `tests/scenarios/` | n001se | GPL-3.0-only |
 
 ## Third-party material

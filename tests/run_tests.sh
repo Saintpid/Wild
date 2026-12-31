@@ -25,6 +25,8 @@ run boot-order python3 tests/boot_order_test.py
 run fastmath sh -c "$CC -O2 -ffp-contract=off -Wall -Wextra -Werror -o $OUT/fastmath_test tests/host/fastmath_test.c -lm && $OUT/fastmath_test"
 run encoder sh -c "$CC -O2 -w -Ifirmware/hal -o $OUT/encoder_test tests/host/encoder_test.c && $OUT/encoder_test"
 run uac sh -c "$CC -O2 -w -Ifirmware/src -Ifirmware/hal -o $OUT/uac_test tests/host/uac_test.c -lm && $OUT/uac_test"
+# the USB-MIDI host (usb_host.c, felucca-bsp's) against its SIE and device model, under the sanitizers
+run usb-host sh -c "$CC -std=c11 -O1 -w -fsanitize=address,undefined -Ifirmware/src -Ifirmware/hal -o $OUT/usb_host_test tests/host/usb_host_test.c && $OUT/usb_host_test"
 run trs sh -c "$CC -O2 -w -Ifirmware/src -Ifirmware/hal -o $OUT/trs_test tests/host/trs_test.c && $OUT/trs_test"
 run flash-ok sh -c "$CC -O2 -std=c99 -Wall -Wextra -Werror -Ifirmware/hal -o $OUT/flash_ok_test tests/host/flash_ok_test.c && $OUT/flash_ok_test"
 # no -lm: a libm call that crept into the engine fails to link here, as it would on the device
