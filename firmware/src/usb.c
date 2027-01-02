@@ -782,6 +782,9 @@ static void ep1_rx(void)
                     ) && mi_w - mi_r < MQ) {
             /* CIN 0xF: a single byte; the real-time ones (clock, start, continue, stop) matter. CIN 3:
              * Song Position (MTC's quarter frames, CIN 2, are not ours) */
+#ifndef FELUCCA_LOADER
+            pkt &= ~0xF0u;                              /* (cable 0: cable 15 is the TRS jack's, ui.c clock_from) */
+#endif
             midi_in_q[mi_w % MQ] = pkt;
             RING_PUBLISH();
             mi_w++;
@@ -804,7 +807,7 @@ static void midi_enqueue(uint32_t pkt, uint32_t src)    /* TIMER5: a device's ch
 {
     (void)src;
     if (mi_w - mi_r < MQ) {
-        midi_in_q[mi_w % MQ] = pkt;
+        midi_in_q[mi_w % MQ] = pkt & ~0xF0u;            /* (the USB port's: cable 0) */
         RING_PUBLISH();
         mi_w++;
     }

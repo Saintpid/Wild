@@ -71,6 +71,7 @@ static const ne_param_t GP[G_NPARAMS] = {
     [G_SWITCH] = {"Switch", 0, NE_SWITCH_8, NE_SWITCH_NOW},
     [G_OVERLAP] = {"Overlap", 0, (1 << NE_TRACKS) - 1, 0},
     [G_PFXREL] = {"FX release", 0, NE_REL_BAR, NE_REL_16TH},
+    [G_CLOCK] = {"Clock", 0, NE_CLOCK_TRS, NE_CLOCK_AUTO},
 };
 static const ne_param_t TP[T_NPARAMS] = {
     [T_BARS] = {"Bars", 1, 8, 2},
@@ -222,6 +223,7 @@ void ne_param_text(int i, int v, char *b)
     case G_TEMPO: case G_POLY: itoa_s(v, b); return;
     case G_MIDICH: if (v) itoa_s(v, b); else cpy(b, "All"); return;
     case G_SYNC: cpy(b, v ? "On" : "Off"); return;
+    case G_CLOCK: cpy(b, v == NE_CLOCK_INT ? "Internal" : v == NE_CLOCK_USB ? "USB" : v == NE_CLOCK_TRS ? "TRS jack" : "Auto"); return;
     case G_USBAUDIO: cpy(b, v == NE_USB_STEMS ? "Stems" : v == NE_USB_FIRE ? "Pads" : v ? "Audio on" : "Audio off"); return;
     case G_SWITCH: cpy(b, v == NE_SWITCH_1 ? "1 bar" : v == NE_SWITCH_4 ? "4 bars" : v == NE_SWITCH_8 ? "8 bars" : "Now"); return;
     case G_ACIDWAVES: cpy(b, v ? "All" : "Original"); return;

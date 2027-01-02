@@ -5,6 +5,24 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.5.2
+
+Firmware identity FM-1_904. Choose where the clock comes from.
+
+- GLOBAL's Scene page, KNOB 2 is the new Clock setting. It decides whose MIDI clock
+  Wild follows, and whose Start, Stop, Continue and Song Position.
+- Auto (the default) follows the first one that sends. While that one keeps sending,
+  the other one's clock and Start/Stop are ignored, so a computer on USB and a Force
+  on the MIDI IN socket can no longer fight over the tempo. After half a second of
+  silence the other one may take over.
+- Internal ignores every clock, Start and Stop: the FM-1 keeps its own tempo.
+- USB follows only the USB port (a computer, or a controller on the port). TRS jack
+  follows only the MIDI IN socket. Notes and knobs still come in from both.
+- The setting is saved with the song and its presets, and kept when you reset to the
+  defaults or clear everything. Project format 26 uses the last two reserved bytes;
+  projects stay at 1920 bytes, and older ones load with Clock on Auto. Keep a backup
+  before saving on 0.5.2 if you plan to return to older firmware.
+
 ## 0.5.1
 
 Firmware identity FM-1_903. Optional overlapping drum hits and lower memory use.

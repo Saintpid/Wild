@@ -3,8 +3,8 @@
 /* MIDI IN on the TRS jack (ported from Felucca 1.0's midi_uart.c): PH8 -> input channel 1 -> UART1
  * RX, 31250 baud, RX DMA into a 128-byte ring, polled from the TIMER5 ISR outside the render, the
  * same context as usb_poll. Channel messages and Clock / Start / Continue / Stop go into midi_in_q
- * beside USB's, as USB-MIDI packets (cable 0, CIN = status >> 4; Song Position CIN 3), so the engine
- * cannot tell them apart; other system messages (MTC too) and SysEx are ignored (no SysEx -> UBOOT from
+ * beside USB's, as USB-MIDI packets (cable 15, CIN = status >> 4; Song Position CIN 3): the engine
+ * cannot tell them apart, the UI's clock source can (ui.c clock_from); other system messages (MTC too) and SysEx are ignored (no SysEx -> UBOOT from
  * the jack). */
 #include "../hal/fm1_uart.h"   /* registers; relative, so the host test finds it too */
 
@@ -20,7 +20,7 @@ static int um_put(uint32_t pkt)                    /* into midi_in_q (usb.c): 0 
 {
     if (mi_w - mi_r >= MQ)
         return 0;
-    midi_in_q[mi_w % MQ] = pkt;
+    midi_in_q[mi_w % MQ] = pkt | 0xF0u;          /* (cable 15: the jack's) */
     RING_PUBLISH();
     mi_w++;
     return 1;

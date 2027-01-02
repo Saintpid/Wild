@@ -62,10 +62,12 @@ enum {
     G_SWITCH,                                        /* ...when it happens: NE_SWITCH_* (the UI's) */
     G_PFXREL,                                        /* a let-go effect key ends on the next NE_REL_* */
     G_OVERLAP,                                       /* per-bank bit mask, one bit per drum */
+    G_CLOCK,                                         /* whose MIDI clock and Start / Stop it follows: NE_CLOCK_* (the UI's) */
     G_NPARAMS
 };
 enum { NE_SEL_CHANCE, NE_SEL_AB, NE_SEL_COPY, NE_SEL_MODES };
 enum { NE_USB_FIRE = 2, NE_USB_STEMS = 3 };       /* G_USBAUDIO: the port as the host of an AKAI Fire (not kept at a start), eight channels in */
+enum { NE_CLOCK_AUTO, NE_CLOCK_INT, NE_CLOCK_USB, NE_CLOCK_TRS };   /* the first that sends, none, the USB port, the TRS jack */
 enum { NE_SWITCH_NOW, NE_SWITCH_1, NE_SWITCH_4, NE_SWITCH_8 };   /* at once, or on the 1 of the phrase's next 1 / 4 / 8 bars */
 /* per-track parameters */
 enum {

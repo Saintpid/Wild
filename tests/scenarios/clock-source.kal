@@ -1,0 +1,96 @@
+# The clock's source (GLOBAL's Scene page, KNOB 2): Auto by default, the first that sends and only it while
+# it does; Internal: none; USB: the USB port's alone; TRS jack: the jack's alone. Kept with the project.
+wait 200
+expect gpar36 0
+# Auto: USB starts and clocks; the jack's Stop meanwhile is not ours, USB's is
+midi FA 0 0
+wait 10
+expect playing 1
+clock 30 20
+expect ext 1
+jack FC 0 0
+wait 10
+expect playing 1
+midi FC 0 0
+wait 10
+expect playing 0
+# USB silent: the jack takes over, and USB's Stop is not ours now
+wait 700
+expect ext 0
+jack FA 0 0
+wait 10
+expect playing 1
+clock 30 20 jack
+expect ext 1
+midi FC 0 0
+wait 10
+expect playing 1
+jack FC 0 0
+wait 10
+expect playing 0
+wait 700
+expect ext 0
+# GLOBAL six times: the Scene page; KNOB 2 to Internal: no one's clock, Start or Stop
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 15
+spin K2 1
+expect gpar36 1
+wait 100
+shot clock.png
+midi FA 0 0
+jack FA 0 0
+wait 10
+expect playing 0
+clock 30 20
+clock 30 20 jack
+expect ext 0
+# USB: the port's only
+spin K2 1
+expect gpar36 2
+jack FA 0 0
+wait 10
+expect playing 0
+clock 30 20 jack
+expect ext 0
+midi FA 0 0
+wait 10
+expect playing 1
+clock 30 20
+expect ext 1
+jack FC 0 0
+wait 10
+expect playing 1
+midi FC 0 0
+wait 10
+expect playing 0
+wait 700
+# TRS jack: the jack's only
+spin K2 1
+expect gpar36 3
+spin K2 1
+expect gpar36 3
+midi FA 0 0
+wait 10
+expect playing 0
+jack FA 0 0
+wait 10
+expect playing 1
+clock 30 20 jack
+expect ext 1
+midi FC 0 0
+wait 10
+expect playing 1
+jack FC 0 0
+wait 10
+expect playing 0
+# stopped and quiet: saved, and back after a power cycle
+wait 6000
+reboot
+wait 200
+expect gpar36 3
+expect dropped 0

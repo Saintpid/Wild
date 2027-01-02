@@ -437,6 +437,7 @@ SETUP (GLOBAL, page 4)
 
 SCENE (GLOBAL, page 5)
   303 waves  Original or All: the waves a new acid sound (black 11 on track 5) is drawn from. Original: only the 303's own, Saw and Square. All: any of the six. Default: Original. Wave on the TONE page can still be set to any of them.
+  Clock      Where the MIDI clock (and Start, Stop, Continue, Song Position) may come from. Auto: the first that sends; while it keeps sending (until it has been quiet for half a second) the other one's clock and Start/Stop are ignored. Internal: no clock at all, the FM-1's own tempo; Start and Stop from outside are ignored. USB: only the USB port (a computer, or a controller on the port). TRS jack: only the MIDI IN socket. Notes and controllers still come in from both. Default: Auto. Saved with the song and its presets.
 
 ====================================================================
 
@@ -531,6 +532,7 @@ Program Change 0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â
 
 MIDI clock (an AKAI Force, a DAW, a drum machine):
   Wild follows incoming clock, and the screen then shows EXT by the tempo. Started by the clock it also keeps in phase with it: every tick says where the pattern should be, so it never drifts away over a long set. Start starts from the top. Continue starts at the Song Position the clock sent (the Force sends one when you play from somewhere in a song), or where it stopped. Stop stops. When the clock stops coming, its own tempo takes over again. PLAY on the FM-1 still starts it on its own, then only the tempo follows.
+  Which one it follows (USB or the MIDI IN socket): Scene page, KNOB 2 (Clock), see SCENE above.
   MIDI Time Code (MTC) is ignored: it is a time, not a tempo or a beat. Send MIDI Clock to the FM-1 (on the Force: Preferences, Sync, MIDI Clock on for the port the FM-1 is on).
 
 ====================================================================

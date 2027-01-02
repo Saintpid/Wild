@@ -84,7 +84,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {G_GMIX, G_GEQ, G_GCOLOR, G_GWIDTH},
     {G_TEMPO, G_SWING, G_LOOSE, G_POLY},
     {G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO},
-    {G_ACIDWAVES, K_NONE, K_NONE, K_NONE},           /* (G_SELMODE: kept in projects, unused since the banks) */
+    {G_ACIDWAVES, G_CLOCK, K_NONE, K_NONE},          /* (G_SELMODE: kept in projects, unused since the banks) */
     {KT | T_RLEVEL, KT | T_RTAIL, KT | T_RCOLOR, KT | T_RDRIVE},
     {G_SKNOB, G_AKNOB, G_PKNOB, G_PFXREL},           /* (FX release: when a let-go LIVE effect key ends) */
     {KT | T_RDUCK, KT | T_RWIDTH, KT | T_RMOTION, KT | T_RSEED},
@@ -444,7 +444,7 @@ _Static_assert(sizeof(undo_entry) + sizeof(project_t) + sizeof proj_auto + 3u <=
                "one full bank operation must fit undo");
 /* the values SEL's scenes and the banks never change: the tempo, the level, the Setup and Scene pages' */
 static const uint8_t SEL_KEEP[] = {G_TEMPO, G_LEVEL, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                   G_SYNC, G_SWITCH, G_PFXREL};
+                                   G_SYNC, G_SWITCH, G_PFXREL, G_CLOCK};
 static int sel_kept(int g)
 {
     uint32_t i;
@@ -1418,7 +1418,7 @@ static void empty_values(void)
 /* the defaults (empty: CLEAR ALL's, no patterns and nothing by chance) */
 static void reset_defaults(int empty)
 {
-    int16_t keep = proj.g[G_MIDICH], usb = proj.g[G_USBAUDIO];
+    int16_t keep = proj.g[G_MIDICH], usb = proj.g[G_USBAUDIO], clock = proj.g[G_CLOCK];
     uint8_t bank = proj.bank;
     int t;
     undo_mark(0);
@@ -1426,6 +1426,7 @@ static void reset_defaults(int empty)
     project_defaults();
     proj.g[G_MIDICH] = keep;
     proj.g[G_USBAUDIO] = usb;
+    proj.g[G_CLOCK] = clock;
     proj.bank = bank;                                /* (the bank playing: the others stay) */
     if (empty)
         empty_values();
@@ -1640,6 +1641,26 @@ static void midi_cc(uint32_t cc, uint32_t v)
     }
 }
 
+/* the clock's source (Setup > Scene > Clock): a packet on cable 15 came in on the TRS jack (midi_uart.c),
+ * the rest by the USB port (the computer, or a controller on the Fire's port). Auto follows the first
+ * that sends and keeps it while it does: another's clock, Start, Stop and Song Position meanwhile are not
+ * ours. Internal: none. */
+#define CLOCK_HOLD_MS 500u             /* Auto: a source this long silent lets the other one in */
+static int clock_from(uint32_t pkt)
+{
+    static uint8_t held;
+    static uint32_t held_at;
+    int src = (pkt >> 4 & 15u) == 15u ? NE_CLOCK_TRS : NE_CLOCK_USB, want = proj.g[G_CLOCK];
+    uint32_t now = plat_ms();
+    if (want != NE_CLOCK_AUTO)
+        return want == src;
+    if (held && held != src && now - held_at < CLOCK_HOLD_MS)
+        return 0;
+    held = (uint8_t)src;
+    held_at = now;
+    return 1;
+}
+
 static void midi_pkt(uint32_t pkt);
 static void midi_in(void)
 {
@@ -1647,11 +1668,13 @@ static void midi_in(void)
     while (plat_midi_in(&pkt))
         midi_pkt(pkt);
 }
-/* one USB-MIDI event packet (USB, the TRS jack, or a controller on the Fire's port that is not a Fire) */
+/* one USB-MIDI event packet (USB, the TRS jack: cable 15, or a controller on the Fire's port that is not a Fire) */
 static void midi_pkt(uint32_t pkt)
 {
     {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, type = st & 0xF0u;
+        if ((st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu || st == 0xF2u) && !clock_from(pkt))
+            return;                                       /* (not the clock's source) */
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu) {   /* clock: tempo, start, stop */
             ne_clock(st == 0xF8u ? NE_CLK_TICK : st == 0xFAu ? NE_CLK_START : st == 0xFBu ? NE_CLK_CONTINUE : NE_CLK_STOP);
             return;
@@ -1940,7 +1963,7 @@ static int auto_ok(int k)
 {
     static const uint8_t NOT_T[] = {T_BARS, T_RANDLEN, T_KIND, T_GRID, T_HITLESS, T_HITFILL, T_RSEED}, NOT_A[] = {A_BARS, A_GRID, A_NOTES},
                          NOT_G[] = {G_TEMPO, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
-                                           G_SYNC, G_SWITCH, G_PFXREL};
+                                           G_SYNC, G_SWITCH, G_PFXREL, G_CLOCK};
     if (k == G_OVERLAP) return 0;
     const uint8_t *no = k & KT ? NOT_T : k & KA ? NOT_A : NOT_G;
     uint32_t n = k & KT ? sizeof NOT_T : k & KA ? sizeof NOT_A : sizeof NOT_G, i;

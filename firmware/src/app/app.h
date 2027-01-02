@@ -7,12 +7,12 @@
 #include "../dsp/n001se.h"
 
 #ifndef OM_VERSION                       /* a release build passes its own (tools/build.py --release) */
-#define OM_VERSION "Wild 0.5.1"
+#define OM_VERSION "Wild 0.5.2"
 #endif
 #define PROJ_MAGIC 0x53313031u           /* "101S": never a FiMba-1 or FoMni project */
 /* The format: a newer version reads an older project and gives what it lacks its defaults. Add a value
  * at the end of G_* / T_*, bump the format and say here how many the older one had. */
-#define PROJ_FORMAT 25u                    /* 2: master filter, PRESETS knob, Tune, the preset number;
+#define PROJ_FORMAT 26u                    /* 2: master filter, PRESETS knob, Tune, the preset number;
                                             3: the acid line (appended);
                                             4: effects per track (T_ and A_ REVERB..DRIVE);
                                             5: USB audio on / off (G_USBAUDIO);
@@ -36,8 +36,9 @@
                                             22: a Gen track's Chords (T_GCHORDS);
                                             23: the effect keys' release (G_PFXREL, from the reserved bytes);
                                             24: Attack per drum track (T_ATTACK, from the reserved bytes)
-                                            25: per-track Overlap mask (G_OVERLAP, from the reserved bytes) */
-#define PROJ_G_OF(f) ((f) == 1u ? 12 : (f) <= 4u ? 17 : (f) <= 6u ? 18 : (f) <= 7u ? 19 : (f) <= 9u ? 20 : (f) <= 10u ? 21 : (f) <= 11u ? 25 : (f) <= 17u ? 26 : (f) <= 19u ? 32 : (f) <= 22u ? 34 : (f) <= 24u ? 35 : G_NPARAMS)   /* the values each format holds */
+                                            25: per-track Overlap mask (G_OVERLAP, from the reserved bytes);
+                                            26: the clock's source (G_CLOCK, from the reserved bytes) */
+#define PROJ_G_OF(f) ((f) == 1u ? 12 : (f) <= 4u ? 17 : (f) <= 6u ? 18 : (f) <= 7u ? 19 : (f) <= 9u ? 20 : (f) <= 10u ? 21 : (f) <= 11u ? 25 : (f) <= 17u ? 26 : (f) <= 19u ? 32 : (f) <= 22u ? 34 : (f) <= 24u ? 35 : (f) <= 25u ? 36 : G_NPARAMS)   /* the values each format holds */
 #define PROJ_T_OF(f) ((f) == 1u ? 14 : (f) <= 3u ? 15 : (f) <= 5u ? 19 : (f) <= 13u ? 23 : (f) <= 14u ? 24 : (f) <= 15u ? 25 : (f) <= 18u ? 26 : (f) <= 20u ? 35 : (f) <= 21u ? 43 : (f) <= 23u ? 44 : T_NPARAMS)
 #define PROJ_A_OF(f) ((f) <= 2u ? 0 : (f) == 3u ? 16 : (f) <= 5u ? 20 : (f) <= 8u ? 24 : (f) <= 12u ? 25 : (f) <= 13u ? 26 : (f) <= 14u ? 27 : A_NPARAMS)
 
@@ -48,7 +49,7 @@ typedef struct {
     ne_state_t st;                       /* the patterns and the sounds, as saved */
     uint8_t preset;                      /* the preset slot it came from / went to last (0..63) */
     uint8_t bank;                        /* the bank it is (0..PROJ_BANKS - 1; older: 0) */
-    uint8_t rsv[2];                      /* format 25 uses two more reserved bytes, still 1920 per bank */
+    /* (no reserved bytes left: format 26 took the last two, still 1920 per bank) */
     ne_acid_t acid;                      /* the acid line's pattern, as saved */
     int16_t a[A_NPARAMS];                /* n001se.h A_* */
 } project_t;
