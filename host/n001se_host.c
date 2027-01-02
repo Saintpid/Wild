@@ -871,10 +871,10 @@ int main(int argc, char **argv)
             batt_mv = (uint32_t)atoi(a);
         else if (!strcmp(cmd, "usbpower"))
             usb_power = (uint32_t)atoi(a);
-        else if (!strcmp(cmd, "midi")) {
+        else if (!strcmp(cmd, "midi") || !strcmp(cmd, "jack")) {   /* by USB, or by the TRS jack (cable 15) */
             uint32_t s = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
-            uint32_t cin = s >= 0xF0 ? 0x0F : s >> 4;
-            min_q[mi_w++ % MQ] = cin | s << 8 | d1 << 16 | d2 << 24;
+            uint32_t cin = s == 0xF2 ? 3 : s >= 0xF0 ? 0x0F : s >> 4;
+            min_q[mi_w++ % MQ] = (cmd[0] == 'j' ? 0xF0u : 0u) | cin | s << 8 | d1 << 16 | d2 << 24;
         } else if (!strcmp(cmd, "usbhost")) {      /* a device on the port's hub: its name, or - none */
             host_dev = strcmp(a, "-") != 0;
             snprintf(host_name, sizeof host_name, "%s", host_dev ? a : "");
@@ -883,10 +883,11 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "fire")) {         /* a packet from it: status, data 1, data 2 (hex) */
             uint32_t s = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
             host_q[host_w++ % 64u] = (s >> 4) | s << 8 | d1 << 16 | d2 << 24;
-        } else if (!strcmp(cmd, "clock")) {        /* N ticks, MS apart */
+        } else if (!strcmp(cmd, "clock")) {        /* N ticks, MS apart (by USB; "jack": by the TRS jack) */
             int n = atoi(a), gap = atoi(b);
+            uint32_t cable = !strcmp(c, "jack") ? 0xF0u : 0u;
             for (; n > 0; n--) {
-                min_q[mi_w++ % MQ] = 0x0Fu | 0xF8u << 8;
+                min_q[mi_w++ % MQ] = cable | 0x0Fu | 0xF8u << 8;
                 run_ms((uint32_t)gap);
             }
         } else if (!strcmp(cmd, "wav")) {

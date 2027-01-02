@@ -1,6 +1,8 @@
-# Wild 0.5.1 - experimental FM-1 firmware
+# Wild 0.5.2 - experimental FM-1 firmware
 
-**Let drum hits ring together.** Select a drum, press LFO until Routing appears and turn KNOB 2
+**0.5.2: Choose where the clock comes from.** GLOBAL's Scene page, KNOB 2 (Clock): **Auto** (the default) follows the first one that sends clock and ignores the other until it has been quiet for half a second, so a computer on USB and a Force on the MIDI IN socket no longer fight. **Internal** ignores every clock, Start and Stop (the FM-1 keeps its own tempo). **USB** and **TRS jack** follow only that one. Notes and knobs still come in from both. It is saved with the song and its presets.
+
+**0.5.1: Let drum hits ring together.** Select a drum, press LFO until Routing appears and turn KNOB 2
 to enable Overlap. Try a Ride first. The four drum tracks can then share up to eight voices,
 with the 303 on its own. Leave Overlap off for the original retrigger behaviour. Older projects
 open with it off. See [the manual](docs/MANUAL.txt) for Audio Load and compatibility details.
@@ -169,8 +171,8 @@ phrase sound evolution and additional sound models are future work.
 
 - Source base: Saintpid/n001se commit b3a4ac2 (1.7.1).
 - Repository: https://github.com/Saintpid/Wild
-- Installable package: build/Wild-0.5.1.fwsc, identity FM-1_903.
-- USB name: Wild FM-1. Screen: Wild 0.5.1.
+- Installable package: build/Wild-0.5.2.fwsc, identity FM-1_904.
+- USB name: Wild FM-1. Screen: Wild 0.5.2.
 - [Architecture, results and remaining hardware checks](docs/WILD_ENGINE.md).
 - [Original request](docs/WILD_SPECIFICATION.txt). Wild overrides conflicting
   product names in that document.
@@ -178,7 +180,7 @@ phrase sound evolution and additional sound models are future work.
 With Linux/WSL prerequisites from BUILDING.md, the locally downloaded tools:
 
 ```sh
-JIELI_TOOLCHAIN=build/jieli/toolchain AC79_SDK=build/sdk python3 tools/build.py --release 0.5.1 --id 903
+JIELI_TOOLCHAIN=build/jieli/toolchain AC79_SDK=build/sdk python3 tools/build.py --release 0.5.2 --id 904
 AC79_SDK=build/sdk CC=gcc sh tests/run_tests.sh
 ```
 
@@ -286,7 +288,7 @@ command.
 | **AKAI Fire** (Setup: USB = Pads, on a powered hub) | Pads: a row a track (tracks 1-4; PATTERN DOWN / UP: 2-5 / 1-4), a pad the step of the bar shown, as a white key (held: SELECT its pitch, the knobs the rest, as FL Studio's step edit). SOLO 1-4: the row's track muted. Knobs: KNOB 1-4; SELECT: turned the track, pushed the next page. GRID < >: the bar (SHIFT: follow the playhead; ALT: undo / redo). PATTERN: a new pattern (ALT: a new sound). BROWSER held + top pad 1-8: that bank. PLAY, STOP, REC |
 | **Novation Launchpad** (Setup: USB = Pads, on a powered hub; the first one, S, Mini) | Pads: two rows a track (steps 1-8, 9-16 of the bar shown), four tracks (down / up: 2-5 / 1-4), as white keys. Right buttons: upper the pair's track muted, lower selected; a step held: its pitch up / down. Left / right: the bar (MIXER: undo / redo). SESSION: PLAY (MIXER: REC). USER 1: stop. USER 2: a new pattern (MIXER: a new sound). MIXER held + top pad 1-8: that bank |
 | **USB stems** (Setup: USB = Stems) | 44.1 kHz, 16 bits, eight channels: 1 drum 1, 2 drum 2, 3 drum 3, 4 the 303, 5-6 drum 4 (stereo), 7-8 delay and reverb, or the whole mix while a glitch or LIVE effect is on. Gen on tracks 1-3 is mono. Before Glue and Hi/Lo Cut, both off. MIDI and updates work as before; changing the setting reconnects the USB port (stop the DAW first) |
-| **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
+| **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place; whose clock: Scene page, KNOB 2 (Auto, Internal, USB, TRS jack) |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 
 In bars 4 and 8 of the phrase the beats 1ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ4 count big over the sequencer, so it is easy to place

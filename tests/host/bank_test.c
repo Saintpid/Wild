@@ -284,10 +284,43 @@ int main(void)
         old.acid=saved.acid; memcpy(old.a,saved.a,sizeof old.a);
         assert(plat_preset_save(4, &old, sizeof old)==0);
         assert(project_preset_load(4)==0);
-        assert(proj.format==25 && proj.g[G_OVERLAP]==0 && proj.t[3][T_ATTACK]==76);
+        assert(proj.format==PROJ_FORMAT && proj.g[G_OVERLAP]==0 && proj.t[3][T_ATTACK]==76);
         assert(!memcmp(&proj.st, &old.st, sizeof old.st));
         assert(!memcmp(&proj.acid,&old.acid,sizeof old.acid));
         assert(!memcmp(proj.a,old.a,sizeof old.a));
+    }
+    assert(project_preset_load(2) == 0);
+    /* Format 25 (36 globals, two reserved bytes): everything kept, the clock Auto (its reserved bytes never
+     * read as a source); format 26 keeps its clock */
+    assert(sizeof(project_t) == project_size(PROJ_FORMAT));
+    saved = proj;
+    {
+        struct {
+            uint32_t magic, format;
+            int16_t g[36], t[NE_TRACKS][T_NPARAMS];
+            ne_state_t st;
+            uint8_t preset, bank, rsv[2];
+            ne_acid_t acid;
+            int16_t a[A_NPARAMS];
+        } old;
+        assert(sizeof old == sizeof(project_t));
+        memset(&old, 0, sizeof old);
+        old.magic=saved.magic; old.format=25;
+        memcpy(old.g,saved.g,sizeof old.g);
+        memcpy(old.t,saved.t,sizeof old.t);
+        old.g[G_OVERLAP]=5; old.t[1][T_ATTACK]=42;
+        old.st=saved.st; old.preset=saved.preset; old.bank=saved.bank;
+        memset(old.rsv,0x02,sizeof old.rsv);
+        old.acid=saved.acid; memcpy(old.a,saved.a,sizeof old.a);
+        assert(plat_preset_save(4, &old, sizeof old)==0);
+        assert(project_preset_load(4)==0);
+        assert(proj.format==PROJ_FORMAT && proj.g[G_CLOCK]==NE_CLOCK_AUTO && proj.g[G_OVERLAP]==5 && proj.t[1][T_ATTACK]==42);
+        assert(!memcmp(&proj.st, &old.st, sizeof old.st) && !memcmp(&proj.acid,&old.acid,sizeof old.acid));
+        assert(!memcmp(proj.a,old.a,sizeof old.a));
+        proj.g[G_CLOCK]=NE_CLOCK_TRS;
+        assert(project_preset_save(4)==0);
+        proj.g[G_CLOCK]=NE_CLOCK_AUTO;
+        assert(project_preset_load(4)==0 && proj.g[G_CLOCK]==NE_CLOCK_TRS);
     }
     assert(project_preset_load(2) == 0);
     /* A legacy song containing banks 9-12 is rejected before ANY state changes or writes. */
