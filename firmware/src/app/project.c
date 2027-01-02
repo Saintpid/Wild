@@ -442,6 +442,7 @@ int project_preset_load(int n)
     const uint32_t sz = sizeof(project_t);
     project_t *keep = &proj_bank[proj.bank];         /* (the bank playing: its place is free) */
     int8_t at[SONG_PARTS];
+    int16_t usb = proj.g[G_USBAUDIO];
     int got, p;
     song_parts(n, at);
     if (at[3] >= 0 || at[4] >= 0) return -4;
@@ -474,6 +475,7 @@ int project_preset_load(int n)
         proj = proj_bank[0];
     proj.preset = (uint8_t)n;
     proj.bank = 0;
+    proj.g[G_USBAUDIO] = usb;                        /* (the port is the device's: no song unplugs it) */
     proj_has_state = 1;
     project_apply();
     return 0;

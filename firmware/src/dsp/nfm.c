@@ -1449,7 +1449,10 @@ NFM_CODE NFM_HOT void nfm_render_bus(nfm_engine *e, float *out_l, float *out_r, 
                 vb[m] = voice_tick(e, v, &e->rng);
             }
             if (v->mod_on) mod_run(&e->mod[slot], &v->ms, vb, i0, m);
-            if (e->tap) e->tap(slot, vb, gs*0.5f, i0, m);
+            if (e->tap) {
+                e->tap_r = gr;
+                e->tap(slot, vb, gs*0.5f, i0, m);
+            }
             float *pl = ol + i0, *pr = or_ + i0;
             for (int i = 0; i < m; ++i) {
                 pl[i] += vb[i] * gl;

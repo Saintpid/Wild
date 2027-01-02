@@ -41,6 +41,8 @@ static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ?
 #endif
 #define FELUCCA_USB_HOST OM_USB_HOST
 #define FELUCCA_USB_HOST_NAME 1
+#define FELUCCA_UAC_STEMS (OM_UAC && !OM_CDC)   /* Setup's USB row: Stems */
+#define US_MEM __attribute__((section(".noinit.stems"), aligned(4)))   /* 13.5 KB that stood empty */
 #define UH_POOL OM_POOL           /* the host's configuration buffer: in the pool */   /* its product string: a Fire is told by its name */
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_800"     /* package identity (tools/build.py) */

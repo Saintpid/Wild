@@ -28,6 +28,9 @@ volatile float ne_glue_slew;                     /* the Glue's largest gain step
 volatile uint32_t ne_dropped;
 volatile uint8_t ne_ext;
 volatile uint8_t ne_usb_audio = 1;
+volatile uint8_t ne_stems;
+float (*volatile ne_stem_buf)[NE_STEM_N];
+void (*ne_stem_out)(uint32_t n);
 volatile uint16_t ne_bpm_x10 = 1120;
 
 /* ------------------------------------------------------------ parameters --- */
@@ -49,7 +52,7 @@ static const ne_param_t GP[G_NPARAMS] = {
     [G_RESO] = {"Reso", 0, 100, 0},
     [G_GLUE] = {"Glue", 0, 100, 30},
     [G_PKNOB] = {"Presets", 0, 0, 0},                 /* (hi: NE_PKNOBS - 1, below) */
-    [G_USBAUDIO] = {"USB", 0, NE_USB_FIRE, 1},     /* audio off, on, the Fire's port (NE_USB_FIRE) */
+    [G_USBAUDIO] = {"USB", 0, NE_USB_STEMS, 1},    /* audio off, on, the Fire's port (NE_USB_FIRE), stems */
     [G_MUTATE] = {"Mutate", 0, 100, 0},
     [G_SELMODE] = {"SEL mode", 0, NE_SEL_MODES - 1, NE_SEL_CHANCE},
     [G_SPACE] = {"Space", 0, 100, 0},
@@ -218,7 +221,7 @@ void ne_param_text(int i, int v, char *b)
     case G_TEMPO: case G_POLY: itoa_s(v, b); return;
     case G_MIDICH: if (v) itoa_s(v, b); else cpy(b, "All"); return;
     case G_SYNC: cpy(b, v ? "On" : "Off"); return;
-    case G_USBAUDIO: cpy(b, v == NE_USB_FIRE ? "Pads" : v ? "Audio on" : "Audio off"); return;
+    case G_USBAUDIO: cpy(b, v == NE_USB_STEMS ? "Stems" : v == NE_USB_FIRE ? "Pads" : v ? "Audio on" : "Audio off"); return;
     case G_SWITCH: cpy(b, v == NE_SWITCH_1 ? "1 bar" : v == NE_SWITCH_4 ? "4 bars" : v == NE_SWITCH_8 ? "8 bars" : "Now"); return;
     case G_ACIDWAVES: cpy(b, v ? "All" : "Original"); return;
     case G_PFXREL: cpy(b, v == NE_REL_8TH ? "1/8" : v == NE_REL_QUARTER ? "1/4" : v == NE_REL_BAR ? "Bar" : "1/16"); return;
@@ -571,8 +574,30 @@ static void rumble_hit(int slot, float velocity)
         nr_kick(&rumble[slot],NE_SR*60.0f/seq.bpm);
     }
 }
+/* THE STEMS (ne_stem_buf): each part as it goes into the mix, before the sum's soft clip and the limiter. What
+ * plays straight into the mix (the 303, Rumble, Gen) is taken as the mix after it less the mix before. None of
+ * it is NFM_HOT: it only runs while a computer records, and the RAM's code space is nearly full. */
+static float (*st)[NE_STEM_N];                   /* this block's (NULL: none) */
+static float st_mf;                              /* the master filter's share (LIVE Low- and High-pass), gliding */
+static int st_gen;                               /* the track Gen plays on, or rings out on */
+#define STEM_OF(t) ((t) < 3 ? NE_ST_T1 + (t) : NE_ST_T4L)
+/* a voice's frames: mono the mean of both sides, so a hit in the middle is as loud as in the mix */
+__attribute__((noinline)) static void stem_voice(int slot, const float *mono, float gain, int offset, int n)
+{
+    float *a = st[STEM_OF(slot)] + fm.stem_at + offset, *b = slot == 3 ? st[NE_ST_T4R] + fm.stem_at + offset : 0;
+    float gr = fm.tap_r * fm.master, g = gain * fm.master;
+    int i;
+    if (b)
+        g = 2.0f * g - gr;                       /* (its left) */
+    for (i = 0; i < n; i++) {
+        a[i] += mono[i] * g;
+        if (b)
+            b[i] += mono[i] * gr;
+    }
+}
 NFM_HOT static void rumble_tap(int slot, const float *mono, float gain, int offset, int n)
 {
+    if (st) stem_voice(slot, mono, gain, offset, n);
     if (fm.slot[slot].kind!=NFM_KIND_KICK || !tpar[slot][T_RLEVEL] ||
         tpar[slot][T_MUTE] || tpar[slot][T_RMUTE]) return;
     for (int i=0;i<n && offset+i<64;++i) rumble_input[slot][offset+i]+=mono[i]*gain;
@@ -590,8 +615,8 @@ static void master_filter(void)
 {
     int i;
     float hc = 100.0f * exp2_(7.6438562f * pct(gpar[G_HICUT])), lc = 20.0f * exp2_(6.6438562f * pct(gpar[G_LOCUT]));
-    mf_on[0] = gpar[G_HICUT] < 100;
-    mf_on[1] = gpar[G_LOCUT] > 0;
+    mf_on[0] = gpar[G_HICUT] < 100 && !ne_stems;
+    mf_on[1] = gpar[G_LOCUT] > 0 && !ne_stems;
     mf_g[0] = tan_pi(hc / NE_SR);
     mf_g[1] = tan_pi(lc / NE_SR);
     mf_k = 2.0f - 1.9f * pct(gpar[G_RESO]);       /* 2: no peak .. 0.1: a sharp one */
@@ -682,7 +707,7 @@ static void glue_sat(nfm_sat *s, float amount)
 static void glue_set(void)
 {
     float a = pct(gpar[G_GLUE]), ratio = 2.0f + 4.0f * a * a, q = pct(gpar[G_GEQ]) * 2.0f;
-    gl_on = gpar[G_GLUE] > 0;
+    gl_on = gpar[G_GLUE] > 0 && !ne_stems;
     gl_thr = (-8.0f - 20.0f * a) * (1.0f / 6.0206f);
     gl_slope = 1.0f - 1.0f / ratio;
     gl_mix = pct(gpar[G_GMIX]);
@@ -870,6 +895,7 @@ static float gx_rnd(void)
     gx_rng ^= gx_rng << 5;
     return (float)(gx_rng >> 8) * (1.0f / 16777216.0f);
 }
+static float gx_m, gx_wet[2];                    /* this frame's share of the glitch, and the glitch itself (the stems) */
 static uint32_t gx_clock;                        /* frames, in step with the sequencer's clock */
 /* a repeat of k sixteenths (0.5, 1, 2), from the one before: its pieces; 0 if they will not do */
 static int gx_repeat(float k, float step_len)
@@ -986,6 +1012,7 @@ NFM_HOT static inline void glitch(float *a, float *b)
     }
     gx_clock++;
     if (!gx_on) {
+        gx_m = 0.0f;
         gx_put(*a, *b);
         return;
     }
@@ -1047,6 +1074,9 @@ NFM_HOT static inline void glitch(float *a, float *b)
         float m = gx_t < GX_XF ? (float)gx_t / GX_XF : gx_len - gx_t < GX_XF ? (float)(gx_len - gx_t) / GX_XF : 1.0f;
         *a += (x - *a) * m;
         *b += (y - *b) * m;
+        gx_m = m;
+        gx_wet[0] = x;
+        gx_wet[1] = y;
     }
     if (++gx_t >= gx_len) {
         gx_on = 0;
@@ -1075,6 +1105,7 @@ static uint32_t pf_from[NE_PFX], pf_to[NE_PFX];  /* the bus effects': when on, w
 static int8_t pf_ring = -1;                      /* the ring effect a key asks for, to start on the next step */
 static float pf_lp, pf_hp, pf_gd, pf_cm, pf_ds, pf_rs, pf_dk, pf_rk;   /* each one's amount, gliding */
 static float pf_ph = 2.0f, pf_dph, pf_g = 1.0f, pf_ca, pf_cb;           /* Gate's phase, its gain; Crush's held frame */
+static float pf_tg = 1.0f;                       /* Gate's gain on this frame (1: open) */
 static uint32_t pf_sync, pf_cn;                  /* Gate: the next step's frame; Crush's count */
 static float pf_in[2];                           /* the master filter's last input: Low-pass starts from it */
 static const char *const PF_NAME[NE_PFX] = {"REPEAT 1/16", "REPEAT 1/8", "ROLL 1/32", "REVERSE", "TAPE STOP",
@@ -1250,7 +1281,7 @@ static void perf_follow(uint32_t now, uint32_t n)
     fx.x_rret = 0.9f * pf_rk;
     fx.x_t60 = 3.0f * pf_rk;
     if (was_lp + was_hp > 0.0f || pf_lp + pf_hp > 0.0f) {   /* the master filter, closed this far further */
-        int i, user_lp = gpar[G_HICUT] < 100, user_hp = gpar[G_LOCUT] > 0;
+        int i, user_lp = gpar[G_HICUT] < 100 && !ne_stems, user_hp = gpar[G_LOCUT] > 0 && !ne_stems;
         master_filter();
         if (pf_lp > 0.0f) {
             float hc = 20000.0f * exp2_(-6.3f * pf_lp), uc = 100.0f * exp2_(7.6438562f * pct(gpar[G_HICUT]));
@@ -1284,6 +1315,7 @@ static void perf_follow(uint32_t now, uint32_t n)
 /* one frame: Gate, then Crush (only while either is up) */
 NFM_HOT static inline void perf_bus(float *a, float *b, uint32_t now)
 {
+    pf_tg = 1.0f;
     if (pf_gd > 0.0f) {
         float tg;
         if (now == pf_sync)
@@ -1296,6 +1328,7 @@ NFM_HOT static inline void perf_bus(float *a, float *b, uint32_t now)
         tg = 1.0f - pf_gd * (1.0f - pf_g);
         *a *= tg;
         *b *= tg;
+        pf_tg = tg;
     }
     if (pf_cm > 0.0f) {
         if (++pf_cn >= 4u) {
@@ -1339,7 +1372,14 @@ static void gset(int p, int v)
     case G_LEVEL: fm.master = pct(v); break;
     case G_HICUT: case G_LOCUT: case G_RESO: master_filter(); break;
     case G_GLUE: case G_GMIX: case G_GEQ: case G_GCOLOR: case G_GWIDTH: glue_set(); break;
-    case G_USBAUDIO: ne_usb_audio = v == 1; break;   /* (the Fire's port has no computer to send to) */
+    case G_USBAUDIO:
+        ne_usb_audio = v == 1;                   /* (the Fire's port has no computer to send to) */
+        if (ne_stems != (v == NE_USB_STEMS)) {
+            ne_stems = v == NE_USB_STEMS;
+            master_filter();                     /* (the stems go without it and the Glue) */
+            glue_set();
+        }
+        break;
     case G_MUTATE: break;                        /* (read at the quarters) */
     case G_RUMBLE: case G_RTONE: case G_RLENGTH: case G_RMOTION: break; /* retired 873 controls */
     case G_SELMODE: case G_ACIDWAVES: case G_SYNC: case G_SWITCH: break;     /* (the UI's) */
@@ -1587,14 +1627,85 @@ static void on_step(void *ctx, uint32_t step, float delay, float step_len)
         nfx_bar(&fx, step_len * (float)NE_BAR);
 }
 static uint32_t sp_acid, sp_gen, sp_seq, sp_all, sp_frames;   /* Audio Load's split (ne_take_split) */
+__attribute__((noinline)) static void stem_block(int k)   /* a block begins: silence, where the returns go */
+{
+    int c;
+    fm.stem_fx[0] = st ? st[NE_ST_FXL] : 0;
+    fm.stem_fx[1] = st ? st[NE_ST_FXR] : 0;
+    fm.stem_at = 0;
+    if (st)
+        for (c = 0; c < NE_STEMS; c++)
+            nfm_zero(st[c], (unsigned)k * 4u);
+}
+/* k (-1, then 1) x the mix into a part's stem: what was added in between */
+__attribute__((noinline)) static void stem_take(int c, int dir, const float *l, const float *r, int n, float k)
+{
+    float *a = st[c] + fm.stem_at, *b = c == NE_ST_T4L ? st[NE_ST_T4R] + fm.stem_at : 0;
+    int i;
+    if (dir && fm.dir_l) {                       /* (Drift at Bypass: the direct bus) */
+        l = fm.dir_l;
+        r = fm.dir_r;
+    }
+    for (i = 0; i < n; i++)
+        if (b) {
+            a[i] += k * l[i];
+            b[i] += k * r[i];
+        } else {
+            a[i] += 0.5f * k * (l[i] + r[i]);
+        }
+}
+__attribute__((noinline)) static void stem_rumble(int t, const float *l, const float *r, int n, float k)
+{
+    static uint8_t on;                           /* (one that is silent: nothing to take) */
+    if (k < 0.0f)
+        on = (uint8_t)(rumble[t].dirty || rumble[t].remaining);
+    if (on)
+        stem_take(STEM_OF(t), 0, l, r, n, k);
+}
+/* a frame of an effect on the whole mix: w of it (a, b) on the FX pair, everything's own sound down by as much.
+ * all: the tracks at Drift Bypass too (Chaos's pass them by) */
+__attribute__((noinline)) static void stem_duck(uint32_t j, float w, float a, float b, int all)
+{
+    float k = 1.0f - w;
+    int c;
+    for (c = 0; c < NE_ST_FXL; c++) {
+        int past = c == NE_ST_303 ? acid.still : fm.direct >> (c < NE_ST_303 ? c : 3) & 1;
+        if (all || !past)
+            st[c][j] *= k;
+    }
+    st[NE_ST_FXL][j] = st[NE_ST_FXL][j] * k + a * w;
+    st[NE_ST_FXR][j] = st[NE_ST_FXR][j] * k + b * w;
+}
+/* ...the glitches and LIVE's effects in the mix's order: glitch, Gate (a gain: on each where it is), Crush */
+__attribute__((noinline)) static void stem_perf(uint32_t j)
+{
+    int all = gx_all | pf_all;
+    if (gx_m > 0.0f)
+        stem_duck(j, gx_m, gx_wet[0], gx_wet[1], all);
+    if (pf_tg < 1.0f)
+        stem_duck(j, 1.0f - pf_tg, 0.0f, 0.0f, all);
+    if (pf_cm > 0.0f)
+        stem_duck(j, pf_cm, pf_ca, pf_cb, all);
+}
+/* ...then the master filter's, faded in and out (6 ms) */
+__attribute__((noinline)) static void stem_filter(uint32_t j, float a, float b)
+{
+    st_mf += (mf_on[0] | mf_on[1]) ? 1.0f / 256.0f : -1.0f / 256.0f;
+    st_mf = st_mf > 1.0f ? 1.0f : st_mf < 0.0f ? 0.0f : st_mf;
+    if (st_mf > 0.0f)
+        stem_duck(j, st_mf, a, b, 1);
+}
+
 NFM_HOT static void acid_render(void *ctx, float *l, float *r, float *rev, float *dly, int n)
 {
     uint32_t t0 = nfm_clock ? nfm_clock() : 0u;
     (void)ctx;
+    if (st) stem_take(NE_ST_303, acid.still, l, r, n, -1.0f);
     if (acid.still && fm.dir_l)                  /* Drift at Bypass: the direct bus (this chunk's) */
         nacid_render(&acid, &fm, fm.dir_l, fm.dir_r, rev, dly, n);
     else
         nacid_render(&acid, &fm, l, r, rev, dly, n);
+    if (st) stem_take(NE_ST_303, acid.still, l, r, n, 1.0f);
     if (nfm_clock) sp_acid += nfm_clock() - t0;
     /* Its own dry return; Audio Load attributes this work to FX. */
     for (int t=0;t<NE_TRACKS;++t) {
@@ -1603,11 +1714,16 @@ NFM_HOT static void acid_render(void *ctx, float *l, float *r, float *rev, float
         if (!enabled) nr_stop(&rumble[t]);
         float *ol=l, *or_=r;
         if (fm.dir_l && (fm.direct>>t&1u)) { ol=fm.dir_l; or_=fm.dir_r; }
+        if (st) stem_rumble(t,ol,or_,n,-1.0f);
         nr_render(&rumble[t],rumble_input[t],ol,or_,n,fm.master*pct(tpar[t][T_LEVEL]));
+        if (st) stem_rumble(t,ol,or_,n,1.0f);
         nfm_zero(rumble_input[t],sizeof rumble_input[t]);
     }
     t0 = nfm_clock ? nfm_clock() : 0u;
+    if (gen_t >= 0) st_gen = gen_t;
+    if (st) stem_take(STEM_OF(st_gen), gen_out.dir, l, r, n, -1.0f);
     gen_render(l, r, rev, dly, n);
+    if (st) stem_take(STEM_OF(st_gen), gen_out.dir, l, r, n, 1.0f);
     if (nfm_clock) sp_gen += nfm_clock() - t0;
     if (pf_ds > 0.0f || pf_rs > 0.0f) {          /* Echo, Wash: the whole mix thrown in */
         float d = 0.7f * pf_ds, v = 0.6f * pf_rs;
@@ -2093,9 +2209,14 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
     uint32_t j;
     int t, v;
     uint32_t t_all = nfm_clock ? nfm_clock() : 0u, t_seq, n0 = n;
+    st = ne_stem_buf;
     if (hold) {
         for (j = 0; j < 2u * n; j++)
             out[j] = 0;
+        if (st && n <= BLK) {
+            stem_block((int)n);
+            ne_stem_out(n);
+        }
         return;
     }
     drain();
@@ -2122,6 +2243,7 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         perf_follow(seq.now, k);
         fm.dir_l = dir ? dl : 0;
         fm.dir_r = dir ? dr : 0;
+        stem_block((int)k);
         t_seq = nfm_clock ? nfm_clock() : 0u;
         nseq_render(&seq, l, r, (int)k);
         if (nfm_clock) sp_seq += nfm_clock() - t_seq;
@@ -2135,6 +2257,8 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             }
             glitch(&a, &b);                      /* the glitches on the main bus, then the direct one */
             perf_bus(&a, &b, gx_clock - 1u);
+            if (st)
+                stem_perf(j);
             a += ea;
             b += eb;
             pf_in[0] = a;
@@ -2151,6 +2275,8 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
                 a = a < -1.0f ? -1.0f : a > 1.0f ? 1.0f : a;
                 b = b < -1.0f ? -1.0f : b > 1.0f ? 1.0f : b;
             }
+            if (st)
+                stem_filter(j, a, b);
             if (gl_on) {
                 ein += a * a + b * b;
                 g = glue_gain(a, b);
@@ -2203,6 +2329,8 @@ NFM_HOT void ne_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             if (gq_on)
                 glue_eq_block(elo, ehi, eh, elo + ehi, k);
         }
+        if (st)
+            ne_stem_out(k);
         out += 2u * k;
         n -= k;
     }

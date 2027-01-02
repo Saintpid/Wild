@@ -1,4 +1,6 @@
-# Wild 0.4.1 - experimental FM-1 firmware
+# Wild 0.5.0 - experimental FM-1 firmware
+
+**0.5.0: Stems over USB (not tried on an FM-1 yet).** Setup's KNOB 4 (USB) has a new setting, **Stems**: the FM-1 becomes an eight-channel sound card, each part on a channel of its own. 1-3 are drum tracks 1-3, 4 the 303, 5-6 drum track 4 in stereo (put Gen there), 7-8 the delay and reverb. While a glitch or a LIVE effect plays, the whole mix goes through it out on 7-8 and the other channels are silent, so the sum stays right. Glue and the Hi/Lo Cut are off meanwhile: the mix is the computer's to finish.
 
 **0.4.1: A Novation Launchpad on the USB port too (not tried on one yet).** Setup's KNOB 4 (USB) now says **Pads**: an AKAI Fire or a Launchpad, the first one included, on a powered hub. On the Launchpad two rows are a track (steps 1-8 and 9-16), four tracks; the right buttons mute and select (a step held: its pitch up and down), the top ones the rows, the bars, play, stop and a new pattern; lit in red, green and amber.
 
@@ -278,6 +280,7 @@ command.
 | **SEL + white 16** | Chance: a new scene by chance at every press (the bank keeps its original) |
 | **AKAI Fire** (Setup: USB = Pads, on a powered hub) | Pads: a row a track (tracks 1-4; PATTERN DOWN / UP: 2-5 / 1-4), a pad the step of the bar shown, as a white key (held: SELECT its pitch, the knobs the rest, as FL Studio's step edit). SOLO 1-4: the row's track muted. Knobs: KNOB 1-4; SELECT: turned the track, pushed the next page. GRID < >: the bar (SHIFT: follow the playhead; ALT: undo / redo). PATTERN: a new pattern (ALT: a new sound). BROWSER held + top pad 1-8: that bank. PLAY, STOP, REC |
 | **Novation Launchpad** (Setup: USB = Pads, on a powered hub; the first one, S, Mini) | Pads: two rows a track (steps 1-8, 9-16 of the bar shown), four tracks (down / up: 2-5 / 1-4), as white keys. Right buttons: upper the pair's track muted, lower selected; a step held: its pitch up / down. Left / right: the bar (MIXER: undo / redo). SESSION: PLAY (MIXER: REC). USER 1: stop. USER 2: a new pattern (MIXER: a new sound). MIXER held + top pad 1-8: that bank |
+| **USB stems** (Setup: USB = Stems) | 44.1 kHz, 16 bits, eight channels: 1 drum 1, 2 drum 2, 3 drum 3, 4 the 303, 5-6 drum 4 (stereo), 7-8 delay and reverb, or the whole mix while a glitch or LIVE effect is on. Gen on tracks 1-3 is mono. Before Glue and Hi/Lo Cut, both off. MIDI and updates work as before; changing the setting reconnects the USB port (stop the DAW first) |
 | **MIDI from a Force** | On the MIDI channel set (Setup): C-1 to G-1 bank 1-8, C0-E0 mute track 1-5 on/off, CC 80-84 track 1-5 muted (64 and up) or not; the clock sets tempo and phase, Song Position and Continue the place |
 | **HOME EDIT ENV FX LFO GLOBAL** | The pages. Press again for the button's next page |
 

@@ -5,6 +5,24 @@ files are not published here: the author hands them out. To build one yourself, 
 version's own build is `python3 tools/build.py --release X.Y.Z --id <BUILD_ID>` (M-UPGRADE takes only
 a short identity, higher than the one installed).
 
+## 0.5.0
+
+Firmware identity FM-1_902. Stems: every part on its own channel over USB. Tested in simulation only,
+not yet on an FM-1, nor with Windows.
+
+- **Setup, KNOB 4 (USB)** has a fourth setting, **Stems**: an eight-channel sound card, 44.1 kHz and
+  16 bits, with no driver of its own. The computer sees it as "Wild FM-1 Stems".
+- **The channels**: 1 drum track 1, 2 drum track 2, 3 drum track 3, 4 the 303, 5-6 drum track 4 in
+  stereo, 7-8 delay and reverb in stereo. Put Gen on track 4 to have it in stereo; on tracks 1-3 it
+  is mono.
+- **Glitches and the LIVE effects** work on the whole mix, so while one plays the mix goes out
+  through it on 7-8 and the other channels fade to silence, then back. Gate is on every channel
+  instead, and Echo and Wash only add to 7-8.
+- **Glue and the Hi/Lo Cut are off** in this setting, on the FM-1's own output too. Its soft clip and
+  limiter aren't in the stems, so the sum is close to the FM-1's output but not the same.
+- **Changing the setting reconnects the USB port** (under half a second): stop the DAW first.
+- **The USB setting stays** when a song is loaded or everything is cleared.
+
 ## 0.4.1
 
 Firmware identity FM-1_901. A Novation Launchpad on the USB port too, the first one (2009) included.

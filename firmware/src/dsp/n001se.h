@@ -64,7 +64,7 @@ enum {
     G_NPARAMS
 };
 enum { NE_SEL_CHANCE, NE_SEL_AB, NE_SEL_COPY, NE_SEL_MODES };
-enum { NE_USB_FIRE = 2 };                         /* G_USBAUDIO: the port as the host of an AKAI Fire (not kept at a start) */
+enum { NE_USB_FIRE = 2, NE_USB_STEMS = 3 };       /* G_USBAUDIO: the port as the host of an AKAI Fire (not kept at a start), eight channels in */
 enum { NE_SWITCH_NOW, NE_SWITCH_1, NE_SWITCH_4, NE_SWITCH_8 };   /* at once, or on the 1 of the phrase's next 1 / 4 / 8 bars */
 /* per-track parameters */
 enum {
@@ -217,5 +217,14 @@ extern volatile float ne_track_level[NE_TRACKS];     /* each sound's level now, 
 extern volatile float ne_out_level;                  /* the output's peak over the last block (tails too) */
 extern volatile uint32_t ne_dropped;                 /* commands lost to a full queue */
 extern volatile uint8_t ne_ext;
+/* STEMS (G_USBAUDIO at NE_USB_STEMS): each track on a USB channel of its own, in this order. The Glue and
+ * the standing Hi / Lo Cut are off. The glitches and the LIVE effects on the whole mix come out on the FX
+ * pair, and the others are silent meanwhile. ne_stem_buf: where a block is mixed (the platform's, NE_STEMS x
+ * NE_STEM_N frames; NULL: nobody records), ne_stem_out: called with each block, n frames of it. */
+enum { NE_ST_T1, NE_ST_T2, NE_ST_T3, NE_ST_303, NE_ST_T4L, NE_ST_T4R, NE_ST_FXL, NE_ST_FXR, NE_STEMS };
+#define NE_STEM_N 64
+extern volatile uint8_t ne_stems;
+extern float (*volatile ne_stem_buf)[NE_STEM_N];
+extern void (*ne_stem_out)(uint32_t n);
 extern volatile uint8_t ne_usb_audio;                /* G_USBAUDIO: the USB audio input is fed */                      /* following MIDI clock */
 extern volatile uint16_t ne_bpm_x10;                 /* the tempo playing now (MIDI clock's, or G_TEMPO) */

@@ -1405,13 +1405,14 @@ static void empty_values(void)
 /* the defaults (empty: CLEAR ALL's, no patterns and nothing by chance) */
 static void reset_defaults(int empty)
 {
-    int16_t keep = proj.g[G_MIDICH];
+    int16_t keep = proj.g[G_MIDICH], usb = proj.g[G_USBAUDIO];
     uint8_t bank = proj.bank;
     int t;
     undo_mark(0);
     ui.bank_wait = 0;
     project_defaults();
     proj.g[G_MIDICH] = keep;
+    proj.g[G_USBAUDIO] = usb;
     proj.bank = bank;                                /* (the bank playing: the others stay) */
     if (empty)
         empty_values();

@@ -286,6 +286,11 @@ typedef struct {
     int priority_slot;
     nfm_mod mod[NFM_SLOTS];  /* each sound's modulation effect (type 0: none) */
     void (*tap)(int slot, const float *mono, float gain, int offset, int frames);
+    float tap_r;             /* ...the voice's gain to the right (gain: the mean of both sides) */
+    /* STEMS (the instrument's USB mode): the effects' returns on their own, from frame stem_at of a
+     * block on (the chunks played so far). NULL: not wanted. */
+    float *stem_fx[2];
+    int stem_at;
 } nfm_engine;
 /* Delay lines for the flanger and chorus, NFM_MOD_LEN frames for each voice (int16[NFM_VOICES *
  * NFM_MOD_LEN]); without them those two are not played. */

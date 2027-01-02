@@ -1,0 +1,34 @@
+# Setup KNOB 4, USB = Stems: the port as eight channels; kept over a reset (CLEAR ALL), Pads on the way is left again
+wait 200
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 14
+expect gpar17 1
+spin K4 2
+wait 20
+expect gpar17 3
+expect usbhost 0
+shot stems-setup.png
+wait 1500
+shot stems-setup-after.png
+press GLO
+tap HOME
+tap HOME
+release GLO
+wait 50
+expect gpar17 3
+# back to two channels
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+tap GLO
+expect view 14
+spin K4 -2
+wait 20
+expect gpar17 1
