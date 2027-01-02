@@ -465,6 +465,7 @@ NFM_CODE static void global_step(nseq *q, float step_len)
             if (a->step[a->last].vel < b->step[b->last].vel) weakest = i;
         }
         if (weakest < 0) break;
+        ++q->capped;
         cand[weakest] = cand[--n];
     }
     for (int i = 0; i < n; ++i) {

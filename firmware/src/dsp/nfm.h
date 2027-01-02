@@ -34,7 +34,7 @@
 #endif
 
 #ifndef NFM_VOICES
-#define NFM_VOICES 6  /* one per sound, plus two for the short fade of a retrigger */
+#define NFM_VOICES 8  /* up to eight with Overlap, six for original retriggers */
 #endif
 #ifndef NFM_SLOTS
 #define NFM_SLOTS 4
@@ -140,7 +140,7 @@ typedef struct {
  * (nfm_mod_state: the allpasses, a delay line for the flanger and chorus). Like the drive, it changes
  * the colour, not the loudness: what comes out is matched to what goes in (the tremolo by its depth). */
 enum { NFM_MOD_OFF, NFM_MOD_PHASER, NFM_MOD_FLANGER, NFM_MOD_CHORUS, NFM_MOD_RING, NFM_MOD_TREMOLO, NFM_MODS };
-#define NFM_MOD_LEN 1024      /* a delay line's frames (int16): 23 ms */
+#define NFM_MOD_LEN 640       /* Wild: 14 ms at 44100 Hz plus interpolation and margin */
 typedef struct {
     uint8_t type;             /* NFM_MOD_* */
     float amount, rate, chance;   /* 0..1 each */
@@ -247,7 +247,7 @@ typedef struct {
     uint8_t modes;            /* the modes worked out: up to the last one on */
     float res_mix;
     float gain_l, gain_r;
-    float peak;
+    float peak, last_out;     /* last mono sample after modulation, for a stolen tail */
     uint16_t ctl;            /* samples until next control update */
     /* Effects for this hit, chosen at trigger (see nfm_route). */
     uint8_t ins;             /* NFM_INS_* bits */
@@ -279,10 +279,12 @@ typedef struct {
      * ever. NULL: everything on the main bus. */
     uint8_t direct;
     float *dir_l, *dir_r;
-    /* New hits use only voices below this (1..NFM_VOICES). A CPU guard can
-     * lower it; voices above it still finish what they are playing. */
+    /* Guard ceiling. With Overlap, a downshift releases older duplicates. */
     int voice_limit;
-    /* This slot's hits are never stolen by another's (-1: none): a kick that never drops out. */
+    struct { float left, right, rev, dly; int frames; } release[NFM_SLOTS];
+    unsigned releasing;
+    uint32_t tails_reused;       /* live tails reclaimed under pressure, excluding normal fades */
+    /* This slot's newest hit has priority (-1: none). */
     int priority_slot;
     nfm_mod mod[NFM_SLOTS];  /* each sound's modulation effect (type 0: none) */
     void (*tap)(int slot, const float *mono, float gain, int offset, int frames);
@@ -351,6 +353,8 @@ void nfm_render_bus(nfm_engine *e, float *out_l, float *out_r, float *rev, float
 void nfm_mix_q23(nfm_engine *e, int32_t *interleaved, int frames, float gain);
 
 int nfm_active_voices(const nfm_engine *e);
+int nfm_capacity(const nfm_engine *e);
+void nfm_limit(nfm_engine *e, int limit);
 const char *nfm_param_name(int param);
 const char *nfm_macro_name(int macro);
 const char *nfm_kind_name(int kind);

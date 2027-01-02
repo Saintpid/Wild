@@ -62,6 +62,19 @@ int main(int argc, char **argv)
         for (i=0;i<WILD_FRAMES;++i) assert(out[2*i]==(int32_t)(b*WILD_FRAMES+i));
         for(q=0;q<4;++q) assert(wild_produce(&stream,count_render));
     }
+    /* The constant-gain fast path and the ramp must round signed PCM identically. */
+    for (unsigned j=0;j<6;++j) {
+        static const uint32_t gains[]={1577,1577,0,0,4096,4096};
+        uint32_t prev=stream.gain;
+        assert(wild_consume(&stream,out,gains[j]));
+        for(i=0;i<WILD_FRAMES;++i) {
+            int32_t g=(int32_t)prev+((int32_t)gains[j]-(int32_t)prev)*(int32_t)(i+1)/256;
+            int32_t x=(int32_t)(((int64_t)(4000+j)*256+i)*g/4096);
+            assert(out[2*i]==x && out[2*i+1]==-x);
+        }
+        assert(stream.last[0]==out[510] && stream.last[1]==out[511]);
+        for(q=0;q<4;++q) assert(wild_produce(&stream,count_render));
+    }
     /* Starvation fades once, then stays silent, and resumes without stale PCM. */
     memset(&stream,0,sizeof stream); stream.last[0]=6400; stream.last[1]=-6400;
     assert(!wild_consume(&stream,out,4096));

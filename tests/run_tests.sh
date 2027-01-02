@@ -54,6 +54,8 @@ run glue sh -c "$CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DOM_H
     firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/glue_test $OUT"
 run wild-stream sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
     -o $OUT/wild_stream_test tests/host/wild_stream_test.c firmware/src/dsp/n001se.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/wild_stream_test $OUT/wild-reference.pcm reference && $OUT/wild_stream_test $OUT/wild-reference.pcm"
+run overlap sh -c "$CC -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
+    -o $OUT/overlap_test tests/host/overlap_test.c firmware/src/dsp/n001se.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/overlap_test"
 run limiter sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
     -o $OUT/limiter_test tests/host/limiter_test.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/limiter_test"
 run rumble sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \

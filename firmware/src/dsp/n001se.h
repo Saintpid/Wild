@@ -61,6 +61,7 @@ enum {
     G_SYNC,                                          /* a change of bank: every track in line with track 1 (the UI's) */
     G_SWITCH,                                        /* ...when it happens: NE_SWITCH_* (the UI's) */
     G_PFXREL,                                        /* a let-go effect key ends on the next NE_REL_* */
+    G_OVERLAP,                                       /* per-bank bit mask, one bit per drum */
     G_NPARAMS
 };
 enum { NE_SEL_CHANCE, NE_SEL_AB, NE_SEL_COPY, NE_SEL_MODES };

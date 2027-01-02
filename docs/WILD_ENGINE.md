@@ -1,3 +1,81 @@
+# Wild 0.5.1 / FM-1_903 - optional drum overlap
+
+## Playback
+
+LFO > Routing > KNOB 2 toggles Overlap on the selected drum. The sequencer still
+applies mute, Max hits and the original timing rules before allocating a voice.
+Mutate, Chaos, Drift, the 303 and Gen keep their original behaviour. V in Audio
+Load shows the active FM voices and their current ceiling. C counts step events
+removed by Max hits. T counts live tails reclaimed or released under pressure.
+C and T display the last four digits. Neither measures audible dropouts. Check
+Empty buffer and Late output separately for hardware timing failures.
+
+With no drum opting in, the original six slots, trigger order and choke rules
+are retained. The CPU guard still switches to four above 85% average render load
+and restores capacity below 60%. With Overlap enabled on a drum, up to eight
+slots are shared. Only enabled tracks keep multiple hits beyond the normal
+retrigger fade. A guard downshift releases older layers over a short fade
+and retains the latest hit per track. During that fade the active count can
+briefly exceed the new ceiling. The guard prevents refilling those retiring
+voices while the live voice count is at the ceiling.
+
+At saturation the allocator protects the latest attack per track, reclaims
+fading voices first, then quiet older layers, then the retriggered track's
+previous attack. Age comparisons use unsigned distance from the trigger clock.
+A stolen tail's last post-modulation sample ramps to zero in 32 frames through
+the old track's pan, sends, direct routing and USB stem. Multiple handovers
+on one track combine into fixed per-track state. No allocation in the renderer.
+
+## Compatibility and resources
+
+Project format 25 appends G_OVERLAP, a four-bit bank-local mask held in a
+16-bit global. The reserved area shrinks by two bytes. A project is still
+1920 bytes and two still fit the 3840-byte bank payload. Formats through 24
+default to Off, including when reserved bytes were nonzero. Older firmware
+cannot read format 25. Keep a backup before updating if rollback is needed.
+
+At 44.1 kHz, the longest chorus delay of 14 ms is 617.4 samples. Each line
+now uses 640 signed 16-bit words, with explicit wrap and neighbouring samples
+for interpolation. Nine lines take 11520 bytes in place of seven at 14336.
+PCM uses three physical slots and separate producer and consumer cursors.
+The 32-bit publication counters may wrap without changing the slot sequence.
+The three-block lookahead and 64-frame render quantum are unchanged.
+Constant master gain avoids ramp calculations. Drum control updates stop
+recomputing fixed pitch increments once both sweep multipliers round to one.
+Ride skips the FM pitch path. A single knob change transfers 68 or 76 columns
+of the 240-column panel including margins, with the same frame cadence.
+
+| Linked region | 0.5.0 | 0.5.1 | Limit |
+| --- | ---: | ---: | ---: |
+| Data and BSS | 89344 | 88880 | 90112 |
+| RAM code | 40784 | 40596 | 40960 |
+| Pool | 335848 | 333032 | 344064 |
+| App image | 249736 | 252080 | 581564 |
+
+Total linked RAM drops by 3468 bytes. The pool retains its 8192-byte guard.
+The firmware package and the stable test alias are identical.
+
+## Verification
+
+The 0.5.0 reference at 825fc26 and 0.5.1 with Overlap off produced the same
+PCM in four fresh-process host comparisons of 1024000 stereo frames each.
+Cases include dense steps at 180 BPM, flanger, chorus, Drive, Ride, Mutate,
+Chaos and a forced four-voice guard. Local artifacts are in build/voice-qa.
+Seven alternating runs per case with PCM file output disabled gave median
+host CPU times of 247.9/242.0, 280.2/277.5, 273.9/270.7 and 263.4/261.0 ms
+per render (before/after, Overlap off). These measurements cover ne_render.
+The overlap regression checks the 256-step stress pattern with alternating
+guard limits, wrapped ages, protection of new hits, split release ramps,
+panic, Ride and the intentional Max hits cap. Separate tests check the USB
+sum, format 24 migration, bank switches, undo, persistence, partial redraws
+and signed PCM gain changes.
+
+On the FM-1, compare the same bank with Overlap off, then on a Ride, then
+with all four drums overlapping. Use Max hits 4 and observe Audio Load,
+Empty buffer and Late output during dense sequences, USB Stems and fast
+knob changes. Repeat with the original musical settings. Host results cannot
+establish device throughput, control response or dropout-free playback.
+
 # Wild 0.3.42 - Rumble pages without a child track
 
 The child-row UI from 874 is removed. Five fixed main rows and their bar strip

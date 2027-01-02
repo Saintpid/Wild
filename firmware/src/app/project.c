@@ -56,7 +56,7 @@ static void project_upgrade(void)
     if (f >= 2u) {
         proj.preset = p[0];
         proj.bank = p[1];
-        p += f >= 24u ? 6 : f >= 23u ? 14 : f >= 20u && !proj_gen20 ? 16 : f >= 18u ? 20 : 32;   /* (as project_size) */
+        p += f >= 25u ? 4 : f >= 24u ? 6 : f >= 23u ? 14 : f >= 20u && !proj_gen20 ? 16 : f >= 18u ? 20 : 32;   /* (as project_size) */
     }
     if (f >= 3u) {
         memcpy(&proj.acid, p, sizeof proj.acid);
@@ -103,7 +103,7 @@ static uint32_t project_size(uint32_t f)
 {
     uint32_t n = 8u + 2u * (uint32_t)PROJ_G_OF(f) + 2u * NE_TRACKS * (uint32_t)PROJ_T_OF(f) + sizeof proj.st;
     if (f >= 2u)
-        n += f >= 24u ? 6u : f >= 23u ? 14u : f >= 20u ? 16u : f >= 18u ? 20u : 32u;   /* (preset, bank and the reserved bytes) */
+        n += f >= 25u ? 4u : f >= 24u ? 6u : f >= 23u ? 14u : f >= 20u ? 16u : f >= 18u ? 20u : 32u;   /* (preset, bank and the reserved bytes) */
     if (f >= 3u)
         n += sizeof proj.acid + 2u * (uint32_t)PROJ_A_OF(f);
     return n;
@@ -196,7 +196,7 @@ static void auto_check(void)
         auto_lane_t *l = &proj_auto[i];
         int k = l->k, n = k & 0x80 ? T_NPARAMS : k & 0x40 ? A_NPARAMS : G_NPARAMS;
         if ((l->bars != 1 && l->bars != 2 && l->bars != 4 && l->bars != 8) || l->bank >= PROJ_BANKS ||
-            l->track >= NE_TRACKS || (k & 0x3F) >= n || (k & 0xC0) == 0xC0)
+            l->track >= NE_TRACKS || k == G_OVERLAP || (k & 0x3F) >= n || (k & 0xC0) == 0xC0)
             memset(l, 0, sizeof *l);
     }
 }

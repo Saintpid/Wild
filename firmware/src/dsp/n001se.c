@@ -69,6 +69,7 @@ static const ne_param_t GP[G_NPARAMS] = {
     [G_AKNOB] = {"Algorithm", 0, 0, 0},
     [G_SYNC] = {"Sync", 0, 1, 1},
     [G_SWITCH] = {"Switch", 0, NE_SWITCH_8, NE_SWITCH_NOW},
+    [G_OVERLAP] = {"Overlap", 0, (1 << NE_TRACKS) - 1, 0},
     [G_PFXREL] = {"FX release", 0, NE_REL_BAR, NE_REL_16TH},
 };
 static const ne_param_t TP[T_NPARAMS] = {
@@ -1365,6 +1366,9 @@ static void gset(int p, int v)
     case G_SWING: seq.swing = pct(v); break;
     case G_LOOSE: seq.loose = pct(v); break;
     case G_POLY: seq.max_poly = (uint8_t)v; break;
+    case G_OVERLAP:
+        for (int t = 0; t < NE_TRACKS; ++t) nfm_set_choke(&fm, t, !(v & (1 << t)));
+        break;
     case G_CHAOS: nfx_set_chaos(&fx, pct(v)); break;
     case G_MOTION: nfx_set_motion(&fx, pct(v)); break;
     case G_SPACE: nfx_set_space(&fx, pct(v)); break;
@@ -2163,7 +2167,7 @@ static void drain(void)
             }
             break;
         case C_CLOCK: clock_msg(c.a, c.b, seq.now); break;
-        case C_VOICES: fm.voice_limit = c.a < 2 ? 2 : c.a > NFM_VOICES ? NFM_VOICES : c.a; break;
+        case C_VOICES: nfm_limit(&fm, c.a); break;
         case C_PANIC: clk_run = 0; nseq_stop(&seq); nfm_stop_all(&fm); nacid_stop(&acid); rumble_stop(); ngen_stop(&gen); gen_gain = 0.0f; break;
         case C_SPACE: nfx_space_shift(&fx); break;
         case C_CLEAR: {                /* CLEAR ALL (-1), CLEAR TRACK (the one): no hits, no notes */

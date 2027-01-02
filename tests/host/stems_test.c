@@ -165,6 +165,21 @@ int main(void)
     for (f = 1, c = 0; c < NE_STEMS; c++) printf(" %.2f", peak[c]), f &= peak[c] < 2.0f;
     printf("\n");
     ok(f, "no channel clips at full level");
+    ne_set(G_LEVEL, 5);
+    ne_set(G_OVERLAP, 15);
+    ne_set(G_TEMPO, 200);
+    for (t = 0; t < NE_TRACKS; ++t) {
+        ne_new_sound(t, NFM_KIND_RIDE);
+        ne_tset(t, T_EVOLVE, 0);
+        ne_tset(t, T_BARS, 1);
+        for (int i = 0; i < 16; ++i) ne_step(t, i, 1, 120, 0);
+    }
+    ne_tset(1, T_DRIFT, 0);
+    play(3.0f);
+    clear();
+    uint32_t reused = ne_fm()->tails_reused;
+    play(3.0f);
+    ok(ne_fm()->tails_reused > reused && sums(), "overlapping voices and tail releases sum to the stereo mix");
     puts(fails ? "stems: FAILED" : "stems: ok");
     return fails != 0;
 }

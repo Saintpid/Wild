@@ -5,13 +5,15 @@
 #define WILD_STREAM_H
 #include <stdint.h>
 #define WILD_FRAMES 256u
-#define WILD_SLOTS 4u    /* (a power of two: the slot index stays in step when the counts wrap) */
 #define WILD_AHEAD 3u    /* blocks rendered ahead at most, 17.4 ms: a render's peaks (several hits at once) are swallowed */
 #define WILD_QUANTUM 64u
 #define WILD_FENCE() __asm__ volatile("" ::: "memory")
 typedef void (*wild_renderer)(int32_t *, uint32_t, uint32_t);
 typedef struct {
-    int32_t pcm[WILD_SLOTS][WILD_FRAMES * 2u];
+    int32_t pcm[WILD_AHEAD][WILD_FRAMES * 2u];
+    /* Each IRQ owns one cursor. The publication counters can wrap independently
+     * of the three slots (2^32 is not a multiple of three). */
+    uint8_t push, pop;
     volatile uint32_t written, read;
     uint32_t partial;
     volatile uint32_t produced, consumed, underruns, recoveries;
@@ -26,11 +28,12 @@ static inline int wild_produce(wild_stream *s, wild_renderer render)
     uint32_t w = s->written;
     if (w - s->read >= WILD_AHEAD) return 0;
     WILD_FENCE();
-    render(s->pcm[w % WILD_SLOTS] + 2u * s->partial, WILD_QUANTUM, 4096u);
+    render(s->pcm[s->push] + 2u * s->partial, WILD_QUANTUM, 4096u);
     s->partial += WILD_QUANTUM;
     s->produced += WILD_QUANTUM;
     if (s->partial == WILD_FRAMES) {
         s->partial = 0;
+        if (++s->push == WILD_AHEAD) s->push = 0;
         WILD_FENCE();
         s->written = w + 1u;
     }
@@ -54,16 +57,25 @@ static inline int wild_consume(wild_stream *s, int32_t *out, uint32_t gain)
         return 0;
     }
     if (s->recovering) ++s->recoveries;
-    for (i = 0; i < WILD_FRAMES; ++i) {
+    const int32_t *pcm = s->pcm[s->pop];
+    if (!s->recovering && gain == s->gain) {
+        /* No ramp. At unity a copy is exact, otherwise keep the same Q12 rounding. */
+        if (gain == 4096u)
+            for (i = 0; i < 2u*WILD_FRAMES; ++i) out[i] = pcm[i];
+        else
+            for (i = 0; i < 2u*WILD_FRAMES; ++i) out[i] = (int32_t)((int64_t)pcm[i] * gain / 4096);
+    } else for (i = 0; i < WILD_FRAMES; ++i) {
         /* A master change ramps across this half, independent of lookahead. */
         int32_t g = (int32_t)s->gain + ((int32_t)gain - (int32_t)s->gain) * (int32_t)(i+1u) / (int32_t)WILD_FRAMES;
         for (c = 0; c < 2u; ++c) {
-            int32_t v = (int32_t)((int64_t)s->pcm[r % WILD_SLOTS][2u*i+c] * g / 4096);
+            int32_t v = (int32_t)((int64_t)pcm[2u*i+c] * g / 4096);
             if (s->recovering && i < 64u) v = (int32_t)((int64_t)v * (i+1u) / 64);
             out[2u*i+c] = v;
-            s->last[c] = v;
         }
     }
+    s->last[0] = out[2u*WILD_FRAMES-2u];
+    s->last[1] = out[2u*WILD_FRAMES-1u];
+    if (++s->pop == WILD_AHEAD) s->pop = 0;
     s->gain = gain;
     s->recovering = 0;
     s->consumed += WILD_FRAMES;

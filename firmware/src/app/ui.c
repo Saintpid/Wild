@@ -79,7 +79,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {KT | T_MOD, KT | T_MODAMT, KT | T_MODRATE, KT | T_MODCHANCE},
     {G_REVERB, G_DELAY, G_FILTER, G_DRIVE},
     {G_CHAOS, G_MOTION, G_MUTATE, G_SPACE},
-    {KT | T_DRIFT, K_NONE, K_NONE, K_NONE},          /* the selected track: in Drift's effects, or past them */
+    {KT | T_DRIFT, G_OVERLAP, K_NONE, K_NONE},          /* the selected track: in Drift's effects, or past them */
     {G_HICUT, G_LOCUT, G_RESO, G_GLUE},
     {G_GMIX, G_GEQ, G_GCOLOR, G_GWIDTH},
     {G_TEMPO, G_SWING, G_LOOSE, G_POLY},
@@ -129,7 +129,7 @@ static struct {
     int8_t touched;
     uint32_t touch_until;
     uint32_t frame;
-    uint32_t sig[3];
+    uint32_t sig[6];     /* header, grid and four knob columns */
     uint32_t save_t;                   /* when SAVE went down (held: reset to the defaults?) */
     uint32_t reset_ask;                /* until when "RESET?" waits for SAVE (0: not asking) */
     uint8_t reset_all;                 /* ...asked as "CLEAR ALL?" (GLO + HOME, 1): every bank, all automation;
@@ -212,9 +212,15 @@ static void s_cpy(char *d, const char *s)
 static int dtrack(void) { return ui.track < NE_TRACKS ? ui.track : 0; }
 static const ne_param_t *kinfo(int k)
 {
+    static const ne_param_t overlap = {"Overlap", 0, 1, 0};
+    if (k == G_OVERLAP) return &overlap;
     return k & KT ? ne_tparam_info(k & ~KT) : k & KA ? ne_aparam_info(k & ~KA) : ne_param_info(k);
 }
-static int kval(int k) { return k & KT ? proj.t[dtrack()][k & ~KT] : k & KA ? proj.a[k & ~KA] : proj.g[k]; }
+static int kval(int k)
+{
+    if (k == G_OVERLAP) return (proj.g[k] >> dtrack()) & 1;
+    return k & KT ? proj.t[dtrack()][k & ~KT] : k & KA ? proj.a[k & ~KA] : proj.g[k];
+}
 /* the name over a knob: a drum's Deviance from 90 lets the sound wander off (n001se.c), and says so */
 static const char *kname(int k)
 {
@@ -222,7 +228,9 @@ static const char *kname(int k)
 }
 static void ktext(int k, int v, char *t)
 {
-    if (k & KT)
+    if (k == G_OVERLAP)
+        s_cpy(t, v ? "On" : "Off");
+    else if (k & KT)
         ne_tparam_text(k & ~KT, v, t);
     else if (k & KA)
         ne_aparam_text(k & ~KA, v, t);
@@ -252,6 +260,7 @@ static int view_knob(int i)
         return KT | T_GCHORDS;                       /* (Pitch's place: it has no hits to tune) */
     if (ui.view == V_TFX && i == 2 && is_gen(ui.track))
         return KT | T_LPF;                           /* (its Filter share has no hits to take: its low-pass) */
+    if (ui.view == V_ROUTE && i == 1 && is_gen(ui.track)) return K_NONE;
     if (ui.track == NE_ACID && ui.view == V_ROUTE)
         return i ? K_NONE : KA | A_DRIFT;
     return ui.track == NE_ACID && ui.view <= V_TMOD ? ACID_KNOB[ui.view][i] : VIEW_KNOB[ui.view][i];
@@ -309,6 +318,10 @@ static void knob_set(int k, int v)
         else
             ne_aset(k & ~KA, v);
     } else {
+        if (k == G_OVERLAP) {
+            int bit = 1 << dtrack();
+            v = v ? proj.g[k] | bit : proj.g[k] & ~bit;
+        }
         if (v == proj.g[k])
             return;
         proj.g[k] = (int16_t)v;
@@ -1487,6 +1500,10 @@ static void clear_track(int t)
         ne_aset(A_BARS, 1);
     else
         ne_tset(t, T_BARS, 1);
+    if (t != NE_ACID && (proj.g[G_OVERLAP] & (1 << t))) {
+        proj.g[G_OVERLAP] &= ~(1 << t);
+        ne_set(G_OVERLAP, proj.g[G_OVERLAP]);
+    }
     ne_clear_track(t);
     ui.held_step = -1;
     ui.pop_t = 0;                                    /* (a knob's box would show its value from before) */
@@ -1924,6 +1941,7 @@ static int auto_ok(int k)
     static const uint8_t NOT_T[] = {T_BARS, T_RANDLEN, T_KIND, T_GRID, T_HITLESS, T_HITFILL, T_RSEED}, NOT_A[] = {A_BARS, A_GRID, A_NOTES},
                          NOT_G[] = {G_TEMPO, G_MIDICH, G_PKNOB, G_USBAUDIO, G_SELMODE, G_ACIDWAVES, G_SKNOB, G_AKNOB,
                                            G_SYNC, G_SWITCH, G_PFXREL};
+    if (k == G_OVERLAP) return 0;
     const uint8_t *no = k & KT ? NOT_T : k & KA ? NOT_A : NOT_G;
     uint32_t n = k & KT ? sizeof NOT_T : k & KA ? sizeof NOT_A : sizeof NOT_G, i;
     for (i = 0; i < n; i++)
@@ -2662,20 +2680,32 @@ static void draw_main(void)
 
 static void draw_knobs(void)
 {
-    uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8 | (uint32_t)ui.track << 16), i;
     int now_touch = plat_ms() < ui.touch_until;
-    for (i = 0; i < 4; i++)
-        h = hash(h, view_knob((int)i) == K_NONE ? 0xFFFFu : (uint32_t)kval(view_knob((int)i)) | (uint32_t)view_knob((int)i) << 16 |
-                    (uint32_t)auto_has(view_knob((int)i)) << 15);
-    h = hash(h, (uint32_t)now_touch);
-    if (h == ui.sig[2])
-        return;
-    ui.sig[2] = h;
-    cv_begin(240, KNB_H, K_BG);
-    cv_round(4, 2, 232, KNB_H - 6, 6, K_PANEL);
-    for (i = 0; i < 4; i++) {
-        int k = view_knob((int)i), lo, hi, v;
-        int32_t x = (int32_t)i * 60, cx = x + 30, bw;
+    int first = 4, last = -1, i;
+    for (i = 0; i < 4; ++i) {
+        int k = view_knob(i);
+        uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.track << 8 | (uint32_t)k << 16);
+        if (k != K_NONE)
+            h = hash(h, (uint16_t)kval(k) | (uint32_t)auto_has(k) << 16 |
+                     (uint32_t)(now_touch && ui.touched == i) << 17);
+        if (ui.sig[2+i] == h) continue;
+        ui.sig[2+i] = h;
+        if (i < first) first = i;
+        last = i;
+    }
+    if (last < 0) return;
+    /* Include overhanging glyphs at column boundaries. The panel and text
+     * are clipped to the smaller canvas in the original drawing order. */
+    int left = first ? first * 60 - 8 : 0;
+    int right = last == 3 ? 240 : (last + 1) * 60 + 8;
+    if ((right - left) * KNB_H <= (int)CV_MAX / 2)
+        cv_begin_half(right - left, KNB_H, K_BG);
+    else
+        cv_begin(right - left, KNB_H, K_BG);
+    cv_round(4 - left, 2, 232, KNB_H - 6, 6, K_PANEL);
+    for (i = first ? first - 1 : 0; i < 4 && i <= last + 1; i++) {
+        int k = view_knob(i), lo, hi, v;
+        int32_t x = i * 60 - left, cx = x + 30, bw;
         int hot = now_touch && ui.touched == (int)i;
         uint16_t bar = k != K_NONE && (k & (KT | KA)) ? TRACK_COL[k & KA ? NE_ACID : dtrack()] : K_TEXT;
         char t[16];
@@ -2705,7 +2735,7 @@ static void draw_knobs(void)
         if (bw)
             cv_round(cx - 22, 50, bw < 6 ? 6 : bw, 6, 3, hot ? K_ACC : bar);
     }
-    cv_blit(0, KNB_Y);
+    cv_blit((uint32_t)left, KNB_Y);
 }
 
 /* the lights. SEQ: the white keys the bar's hits (strong bright, soft dim), the quarters' empty steps
@@ -2721,7 +2751,7 @@ static void leds(void)
         b |= 1u << B_PLAY;
     if (!ui.live)
         b |= 1u << B_SEQ;
-    if (ui.chance || ui.bank_select || sel_held() || ((ui.list && ui.copy_from >= 0 || ui.bank_wait) && blink))
+    if (ui.chance || ui.bank_select || sel_held() || (((ui.list && ui.copy_from >= 0) || ui.bank_wait) && blink))
         b |= 1u << B_SEL;                            /* (a song to copy, a bank waiting: blinking) */
     if (ui.rec && (!rec_n || blink))                 /* REC: lit, blinking while it records */
         b |= 1u << B_REC;
@@ -2844,6 +2874,15 @@ static void draw_diagnostics(void)
     plat_audio_diag_read(&d);
     cv_begin(240, 26, K_BG);
     cv_text(5, 3, &FONT_S, d.hardware ? "AUDIO LOAD" : "AUDIO LOAD (HOST)", K_TEXT);
+    {
+        char status[40];
+        int w = diag_put(status, 0, -1, "V");
+        w = diag_put(status, w, nfm_active_voices(ne_fm()), "/");
+        w = diag_put(status, w, nfm_capacity(ne_fm()), " C");
+        w = diag_put(status, w, (int32_t)(ne_seq()->capped % 10000u), " T");
+        diag_put(status, w, (int32_t)(ne_fm()->tails_reused % 10000u), "");
+        cv_text(235 - text_w(&FONT_XS, status), 4, &FONT_XS, status, K_TEXT);
+    }
     cv_blit(0, 0);
     diagnostic_row(0, "Render now", d.render_now, "%");
     diagnostic_row(1, "Render avg", d.render_avg, "%");

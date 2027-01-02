@@ -1,4 +1,9 @@
-# Wild 0.5.0 - experimental FM-1 firmware
+# Wild 0.5.1 - experimental FM-1 firmware
+
+**Let drum hits ring together.** Select a drum, press LFO until Routing appears and turn KNOB 2
+to enable Overlap. Try a Ride first. The four drum tracks can then share up to eight voices,
+with the 303 on its own. Leave Overlap off for the original retrigger behaviour. Older projects
+open with it off. See [the manual](docs/MANUAL.txt) for Audio Load and compatibility details.
 
 **0.5.0: Stems over USB (not tried on an FM-1 yet).** Setup's KNOB 4 (USB) has a new setting, **Stems**: the FM-1 becomes an eight-channel sound card, each part on a channel of its own. 1-3 are drum tracks 1-3, 4 the 303, 5-6 drum track 4 in stereo (put Gen there), 7-8 the delay and reverb. While a glitch or a LIVE effect plays, the whole mix goes through it out on 7-8 and the other channels are silent, so the sum stays right. Glue and the Hi/Lo Cut are off meanwhile: the mix is the computer's to finish.
 
@@ -164,8 +169,8 @@ phrase sound evolution and additional sound models are future work.
 
 - Source base: Saintpid/n001se commit b3a4ac2 (1.7.1).
 - Repository: https://github.com/Saintpid/Wild
-- Installable package: build/Wild-0.3.42.fwsc, identity FM-1_876.
-- USB name: Wild FM-1. Screen: Wild 0.3.42.
+- Installable package: build/Wild-0.5.1.fwsc, identity FM-1_903.
+- USB name: Wild FM-1. Screen: Wild 0.5.1.
 - [Architecture, results and remaining hardware checks](docs/WILD_ENGINE.md).
 - [Original request](docs/WILD_SPECIFICATION.txt). Wild overrides conflicting
   product names in that document.
@@ -173,7 +178,7 @@ phrase sound evolution and additional sound models are future work.
 With Linux/WSL prerequisites from BUILDING.md, the locally downloaded tools:
 
 ```sh
-JIELI_TOOLCHAIN=build/jieli/toolchain AC79_SDK=build/sdk python3 tools/build.py --release 0.3.42 --id 876
+JIELI_TOOLCHAIN=build/jieli/toolchain AC79_SDK=build/sdk python3 tools/build.py --release 0.5.1 --id 903
 AC79_SDK=build/sdk CC=gcc sh tests/run_tests.sh
 ```
 

@@ -1,3 +1,34 @@
+WILD 0.5.1   OVERLAPPING DRUM HITS
+
+Select a drum. Press LFO until Routing appears. KNOB 2 sets Overlap.
+Try it on a Ride with short gaps between steps.
+
+  Off   Each new hit fades out the previous hit on that track. This is the
+        default for new and older projects.
+  On    Let hits on this track ring together. The four tracks share up to
+        eight drum voices. The newest hit on each other track is protected
+        when a voice is needed. Older quiet tails can give way to a new hit.
+
+Overlap is saved per track in each bank. Undo and redo work. Clear Track
+resets it. It is unavailable on Gen and the 303 and cannot be recorded by REC.
+A long Attack can still make a hit swell slowly. GLO > Groove > KNOB 4
+(Max hits) limits the number of drum tracks allowed to start on one step.
+Set it to 4 for all four. Mutate still intentionally changes mutes.
+
+GLO + OCT+ opens Audio Load. The top right shows three readings.
+  V   Active drum voices / current limit. The limit is normally 6 with
+      Overlap off everywhere and 8 with it enabled on a drum. Above 85%
+      average render load it drops to 4 until the average is below 60%.
+      Voices fading out can temporarily take the count above the limit.
+  C   Events excluded by the Max hits setting.
+  T   Older layers released by the guard or reclaimed for another hit.
+C and T show the last four digits since startup. Neither counts an intentional
+Mutate rest. If the entire mix breaks up, check whether Empty buffer or Late
+output increases. Photograph this page during the problem for comparison.
+
+Format 25 loads older projects with Overlap off. Keep an older backup if you
+plan to downgrade. Older firmware cannot read newly saved format 25 songs.
+
 WILD 0.3.42: RUMBLE IS A KICK EFFECT
 
 Only the five main tracks appear in the grid. SELECT and OCT-/+ select those
