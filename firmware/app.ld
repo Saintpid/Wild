@@ -9,6 +9,8 @@
  *        than through the flash's cache. A call reaches +-4 MiB: RAMTEXT sits at the top, close
  *        enough to the XIP code for the DSP to call it and be called (the pool went to the bottom,
  *        RAM-run debug's 8 KiB went to RAMTEXT). The PC guard's second window spans it all.
+ * NOINIT: the records that survive a reset first (the crash's at its start: the loader keeps it), then the
+ *        USB stems' ring (usb.c us_a), which needs no clearing.
  * STACKS with 256-byte guard bands; NOINIT survives resets and UBOOT entry.
  * 0x01C7FD50.. is reserved: boot_info, boot-state mailbox, vectors. */
 MEMORY
@@ -28,7 +30,7 @@ SECTIONS
     _data_load = LOADADDR(.data);
     .bss (NOLOAD) : { _bss_start = .; *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
     .pool (NOLOAD) : { _pool_start = .; *(.pool*) . = ALIGN(4); _pool_end = .; } > POOL
-    .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
+    .noinit (NOLOAD) : { *(.noinit) *(.noinit.*) } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
     _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;
     /DISCARD/ : { *(.comment) *(.note*) }

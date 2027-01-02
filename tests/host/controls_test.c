@@ -91,6 +91,35 @@ int main(void)
     run_ms(1500); ui_frame(); png_write("build/host/kick-fx-tracks.png");
     /* Assignment selectors must not become automation lanes. */
     assert(!auto_ok(G_SKNOB) && !auto_ok(G_AKNOB) && auto_ok(KT|T_RLEVEL));
+    /* Overlap is local to the selected drum in the current bank. */
+    assert(!auto_ok(G_OVERLAP));
+    set_view(V_ROUTE); assert(view_knob(1)==K_NONE);  /* 303 */
+    select_track(2); set_view(V_ROUTE); run_ms(100);
+    assert(view_knob(1)==G_OVERLAP && !kval(G_OVERLAP));
+    spin_test(EN_K2,1); run_ms(100);
+    assert(proj.g[G_OVERLAP]==4 && !ne_fm()->slot[2].choke && ne_fm()->slot[1].choke);
+    undo_go(-1); run_ms(100); assert(!proj.g[G_OVERLAP] && ne_fm()->slot[2].choke);
+    undo_go(1); run_ms(100); assert(proj.g[G_OVERLAP]==4 && !ne_fm()->slot[2].choke);
+    select_track(1); spin_test(EN_K2,1); run_ms(100);
+    assert(proj.g[G_OVERLAP]==6);
+    int src=proj.bank;
+    bank_go(6,1); run_ms(100); assert(proj.g[G_OVERLAP]==6);
+    spin_test(EN_K2,-1); run_ms(100); assert(proj.g[G_OVERLAP]==4);
+    bank_go(src,0); run_ms(100); assert(proj.g[G_OVERLAP]==6);
+    assert(project_save()==0 && project_banks_save()==0);
+    boot(); run_ms(200); assert(proj.g[G_OVERLAP]==6 && !ne_fm()->slot[1].choke);
+    select_track(1); set_view(V_ROUTE); run_ms(2000); ui_frame();
+    png_write("build/host/overlap.png");
+    /* A one-column refresh matches a full redraw, including its neighbours. */
+    static uint16_t panel[240*KNB_H];
+    knob_set(G_OVERLAP,0); draw_knobs();
+    assert(cv_w==76);
+    memcpy(panel,fb+240*KNB_Y,sizeof panel);
+    memset(ui.sig,0,sizeof ui.sig); draw_knobs();
+    assert(cv_w==240 && !memcmp(panel,fb+240*KNB_Y,sizeof panel));
+    select_track(1); tpar_set(1,T_KIND,NFM_KIND_GEN); new_sound(1); run_ms(100);
+    assert(is_gen(1) && view_knob(1)==K_NONE);
+    run_ms(500); draw_diagnostics(); png_write("build/host/overlap-load.png");
     assert(ne_dropped==0);
     puts("controls tests passed"); return 0;
 }

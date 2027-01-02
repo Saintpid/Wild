@@ -25,6 +25,7 @@ enum { FB_KNOBMODE = 0x1A, FB_PATUP = 0x1F, FB_PATDN = 0x20, FB_BROWSER = 0x21, 
        FB_SELTURN = 0x76 };
 #define FIRE_BTN_LEDS 20               /* the button LEDs it sets (fire_btn_led's order) */
 static struct {
+    uint8_t stems;                     /* ...as the stems' device (said on the screen; usb.c switches it) */
     uint8_t want;                      /* Setup asks for the port (G_USBAUDIO == NE_USB_FIRE) */
     uint8_t state;                     /* plat_usb_host_state, as last seen */
     uint8_t is_fire;                   /* the device running is a Fire (its name) */
@@ -273,6 +274,11 @@ static void fire_poll(void)
         fire.want = (uint8_t)want;
         plat_usb_host(want);
         say("USB PORT", want ? "PADS (POWERED HUB)" : "COMPUTER");
+    }
+    want = proj.g[G_USBAUDIO] == NE_USB_STEMS;
+    if (want != fire.stems) {
+        fire.stems = (uint8_t)want;
+        say("USB PORT", want ? "STEMS (8 CHANNELS)" : "COMPUTER");
     }
     st = plat_usb_host_state();
     if (st != fire.state) {

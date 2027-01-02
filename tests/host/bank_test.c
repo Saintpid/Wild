@@ -26,6 +26,7 @@ int main(void)
     auto_lane_t automation[AUTO_LANES];
     boot();
     assert(PROJ_BANKS == 8);
+    assert(sizeof(project_t) == 1920 && project_size(25) == 1920 && project_size(24) == 1920);
     printf("project=%zu journal=%zu entry=%zu automation=%zu\n",
            sizeof(project_t), sizeof undo_mem, sizeof(undo_entry), sizeof proj_auto);
     tpar_set(0, T_REVERB, 12);
@@ -260,6 +261,34 @@ int main(void)
     assert(proj.format == PROJ_FORMAT && proj.t[2][T_GCHORDS] == 3 && proj.g[G_PFXREL] == 2);
     assert(proj.a[A_LEVEL] == 61 && proj.a[A_CUTOFF] == 37 && !memcmp(&proj.acid, &saved.acid, sizeof proj.acid));
     for (int tr = 0; tr < NE_TRACKS; ++tr) assert(proj.t[tr][T_ATTACK] == 0);
+    assert(project_preset_load(2) == 0);
+    /* Format 24 uses the same sector size, but the sound and track fields were
+     * two bytes earlier. Reserved bytes must never enable Overlap on import. */
+    saved = proj;
+    {
+        struct {
+            uint32_t magic, format;
+            int16_t g[35], t[NE_TRACKS][45];
+            ne_state_t st;
+            uint8_t preset, bank, rsv[4];
+            ne_acid_t acid;
+            int16_t a[A_NPARAMS];
+        } old;
+        memset(&old, 0, sizeof old);
+        old.magic=saved.magic; old.format=24;
+        memcpy(old.g,saved.g,sizeof old.g);
+        memcpy(old.t,saved.t,sizeof old.t);
+        old.t[3][T_ATTACK]=76;
+        old.st=saved.st; old.preset=saved.preset; old.bank=saved.bank;
+        memset(old.rsv,0xff,sizeof old.rsv);
+        old.acid=saved.acid; memcpy(old.a,saved.a,sizeof old.a);
+        assert(plat_preset_save(4, &old, sizeof old)==0);
+        assert(project_preset_load(4)==0);
+        assert(proj.format==25 && proj.g[G_OVERLAP]==0 && proj.t[3][T_ATTACK]==76);
+        assert(!memcmp(&proj.st, &old.st, sizeof old.st));
+        assert(!memcmp(&proj.acid,&old.acid,sizeof old.acid));
+        assert(!memcmp(proj.a,old.a,sizeof old.a));
+    }
     assert(project_preset_load(2) == 0);
     /* A legacy song containing banks 9-12 is rejected before ANY state changes or writes. */
     legacy[0] = proj; legacy[1] = proj;

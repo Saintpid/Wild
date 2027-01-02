@@ -268,6 +268,7 @@ NFM_CODE NFM_HOT void nfx_render(nfx *fx, nfm_engine *e, float *out_l, float *ou
     while (n > 0) {
         int c = n < 64 ? n : 64;
         float *dl = e->dir_l, *dr = e->dir_r;
+        float *fl = e->stem_fx[0] ? e->stem_fx[0] + e->stem_at : 0, *fr = e->stem_fx[0] ? e->stem_fx[1] + e->stem_at : 0;
         update(fx, e, c);
         nfm_render_bus(e, out_l, out_r, rev, dly, c);
         if (fx->src) fx->src(fx->src_ctx, out_l, out_r, rev, dly, c);
@@ -319,6 +320,10 @@ NFM_CODE NFM_HOT void nfx_render(nfx *fx, nfm_engine *e, float *out_l, float *ou
             float rl = (y[0] + y[2]) * 0.5f, rr = (y[1] + y[3]) * 0.5f;
 
             float ol = out_l[i] + yl * dret + rl * rret, or_ = out_r[i] + yr * dret + rr * rret;
+            if (fl) {                            /* (the stems: the returns on their own) */
+                fl[i] = yl * dret + rl * rret;
+                fr[i] = yr * dret + rr * rret;
+            }
             out_l[i] = soft(ol);
             out_r[i] = soft(or_);
             if (dl) {                            /* the direct bus: its share of the clip of the sum */
@@ -330,6 +335,7 @@ NFM_CODE NFM_HOT void nfx_render(nfx *fx, nfm_engine *e, float *out_l, float *ou
             e->dir_l = dl + c;
             e->dir_r = dr + c;
         }
+        if (fl) e->stem_at += c;
         fx->now += (uint32_t)c;
         out_l += c;
         out_r += c;

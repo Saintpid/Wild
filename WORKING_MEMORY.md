@@ -1,3 +1,31 @@
+# Wild 0.5.1 / 903 - 2027-01-02
+
+- Local wild advanced by fast-forward from cad9e24 to 825fc26, keeping Fire,
+  Launchpad and USB Stems. Source VERSION was 0.5.0 with stale BUILD_ID 901,
+  the actual 0.5.0 package used 902. No push, publication or device flashing.
+- User wants fewer missed attacks and optional overlapping hits. Mutate mutes
+  are intentional and must stay. No change to Max hits, Chaos, Drift or Mutate.
+  No original missed attack reproduced with Max hits 4 in the host stress test.
+- LFO > Routing > KNOB 2, Overlap on each drum, default off. Six original
+  slots with Overlap off, up to eight with it on, 303 separate. Reclaim fading
+  or quiet old layers first. The guard keeps the latest attack per drum when
+  reducing to four. A 32-frame ramp bridges a stolen voice on its original
+  buses and stem. Audio Load adds V (active/limit), C (Max hits exclusions)
+  and T (layers shed or reclaimed). See docs/WILD_ENGINE.md for hardware QA.
+- Format 25 uses two reserved bytes for G_OVERLAP. Old formats default to off.
+  1920-byte project, 3840-byte bank pair. Back up before downgrade.
+- Resource-checked package, full host/UBSan, storage/loader/installer, USB,
+  overlap, controls, banks and 43 scenarios passed. Node image comparison
+  separately passed under Windows. Inspected Routing and Audio Load captures.
+  All four original-mode PCM comparisons to 825fc26 matched exactly. Median
+  host render times over seven runs decreased 0.9 to 2.4 percent with Overlap
+  off. No inference about FM-1 performance or subjective sound from host rates.
+- Image 252080 B, data/BSS 88880/90112, RAM code 40596/40960, pool
+  333032/344064. Logs build/wild-0.5.1-build.log, -tests.log, -package-js.log,
+  build/voice-qa/benchmark.log. Versioned ELF/dis/bin and test alias retained.
+- Delivered ../Firmware Wild/Wild-0.5.1.fwsc (609657 bytes). SHA-256
+  9755736014fe43651781c4c4dede718ccfada55fbc06142f346003d9f1474862.
+
 # Wild 0.3.42 / 876 - 2026-11-12
 
 - User chose removing Rumble from the channel grid; keep it as a Kick effect.

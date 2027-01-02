@@ -25,6 +25,11 @@ run boot-order python3 tests/boot_order_test.py
 run fastmath sh -c "$CC -O2 -ffp-contract=off -Wall -Wextra -Werror -o $OUT/fastmath_test tests/host/fastmath_test.c -lm && $OUT/fastmath_test"
 run encoder sh -c "$CC -O2 -w -Ifirmware/hal -o $OUT/encoder_test tests/host/encoder_test.c && $OUT/encoder_test"
 run uac sh -c "$CC -O2 -w -Ifirmware/src -Ifirmware/hal -o $OUT/uac_test tests/host/uac_test.c -lm && $OUT/uac_test"
+# the stems: eight channels of USB audio, each frame on its own, whatever the clocks; and the engine's side of it
+run uac-stems sh -c "$CC -O2 -w -Ifirmware/src -Ifirmware/hal -o $OUT/uac_stems_test tests/host/uac_stems_test.c && $OUT/uac_stems_test"
+run stems sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
+    -o $OUT/stems_test tests/host/stems_test.c firmware/src/dsp/n001se.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c \
+    firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/stems_test"
 # the USB-MIDI host (usb_host.c, felucca-bsp's) against its SIE and device model, under the sanitizers
 run usb-host sh -c "$CC -std=c11 -O1 -w -fsanitize=address,undefined -Ifirmware/src -Ifirmware/hal -o $OUT/usb_host_test tests/host/usb_host_test.c && $OUT/usb_host_test"
 run trs sh -c "$CC -O2 -w -Ifirmware/src -Ifirmware/hal -o $OUT/trs_test tests/host/trs_test.c && $OUT/trs_test"
@@ -49,6 +54,8 @@ run glue sh -c "$CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -DOM_H
     firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/glue_test $OUT"
 run wild-stream sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
     -o $OUT/wild_stream_test tests/host/wild_stream_test.c firmware/src/dsp/n001se.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/wild_stream_test $OUT/wild-reference.pcm reference && $OUT/wild_stream_test $OUT/wild-reference.pcm"
+run overlap sh -c "$CC -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
+    -o $OUT/overlap_test tests/host/overlap_test.c firmware/src/dsp/n001se.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/overlap_test"
 run limiter sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \
     -o $OUT/limiter_test tests/host/limiter_test.c firmware/src/dsp/nfm.c firmware/src/dsp/nseq.c firmware/src/dsp/nfx.c firmware/src/dsp/nacid.c firmware/src/dsp/ngen.c && $OUT/limiter_test"
 run rumble sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Werror -DOM_HOST -Ifirmware/src/dsp \

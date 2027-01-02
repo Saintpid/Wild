@@ -653,6 +653,130 @@ NFM_CODE int nfm_active_voices(const nfm_engine *e)
     return n;
 }
 
+static int overlap_enabled(const nfm_engine *e)
+{
+    for (int i = 0; i < NFM_SLOTS; ++i)
+        if (!e->slot[i].choke && e->slot[i].kind != NFM_KIND_GEN) return 1;
+    return 0;
+}
+
+NFM_CODE int nfm_capacity(const nfm_engine *e)
+{
+    int lim = e->voice_limit < 1 ? 1 : e->voice_limit > NFM_VOICES ? NFM_VOICES : e->voice_limit;
+    /* Keep the same six-slot order and shared noise sequence in existing songs. */
+    return lim > 6 && !overlap_enabled(e) ? 6 : lim;
+}
+
+/* Release surplus layers on a guard transition, including voices in the
+ * first four positions. No dependence on which physical slot holds a hit. */
+NFM_CODE void nfm_limit(nfm_engine *e, int limit)
+{
+    e->voice_limit = limit < 2 ? 2 : limit > NFM_VOICES ? NFM_VOICES : limit;
+    if (e->voice_limit > NFM_SLOTS || !overlap_enabled(e)) return;
+    for (int i = 0; i < NFM_VOICES; ++i) {
+        nfm_voice *v = &e->voice[i];
+        if (v->slot < 0 || v->fading) continue;
+        for (int j = 0; j < NFM_VOICES; ++j) {
+            const nfm_voice *other = &e->voice[j];
+            if (other->slot != v->slot || other->fading ||
+                e->clock - other->age >= e->clock - v->age) continue;
+            v->fading = 1;
+            v->fade = 1.0f;
+            v->fade_k = t60_coef(0.012f, e->sr);
+            ++e->tails_reused;
+            break;
+        }
+    }
+}
+
+/* A stolen voice cannot render its own fade. Ramp its last contribution to
+ * zero on the original track, including its sends and stem. Combine steals
+ * on the same track so this has a fixed cost even in a burst of MIDI hits. */
+#define RELEASE_FRAMES 32
+static void release_tail(nfm_engine *e, const nfm_voice *v)
+{
+    int t = v->slot;
+    float x = v->last_out, mono = x * (v->gain_l + v->gain_r) * 0.5f;
+    if (x == 0.0f) return;
+    float remain = (float)e->release[t].frames * (1.0f / RELEASE_FRAMES);
+    e->release[t].left = e->release[t].left * remain + x * v->gain_l;
+    e->release[t].right = e->release[t].right * remain + x * v->gain_r;
+    e->release[t].rev = e->release[t].rev * remain + mono * v->send_rev;
+    e->release[t].dly = e->release[t].dly * remain + mono * v->send_dly;
+    e->release[t].frames = RELEASE_FRAMES;
+    e->releasing |= 1u << t;
+}
+
+static void render_releases(nfm_engine *e, float *l, float *r, float *rev, float *dly, int n, float *buf)
+{
+    for (int t = 0; t < NFM_SLOTS; ++t) {
+        if (!(e->releasing & (1u << t))) continue;
+        int left = e->release[t].frames, count = n < left ? n : left;
+        int direct = e->dir_l && (e->direct & (1u << t));
+        float *ol = direct ? e->dir_l : l, *or_ = direct ? e->dir_r : r;
+        float gl = e->release[t].left, gr = e->release[t].right;
+        for (int i = 0; i < count; ++i) {
+            float a = (float)(left - i - 1) * (1.0f / RELEASE_FRAMES);
+            buf[i] = a;
+            ol[i] += a * gl;
+            or_[i] += a * gr;
+            if (rev) rev[i] += a * e->release[t].rev;
+            if (dly) dly[i] += a * e->release[t].dly;
+        }
+        if (e->tap) {
+            e->tap_r = gr;
+            e->tap(t, buf, (gl + gr) * 0.5f, 0, count);
+        }
+        e->release[t].frames -= count;
+        if (!e->release[t].frames) e->releasing &= ~(1u << t);
+    }
+}
+
+/* At capacity, keep the newest hit on each other track. Of the remaining tails
+ * take a fading one first, then a quiet one, breaking ties by elapsed triggers.
+ * Use unsigned ages so that a wrapping trigger counter retains its ordering. */
+static nfm_voice *pick_overlap(nfm_engine *e, int s, int lim)
+{
+    nfm_voice *latest[NFM_SLOTS] = {0}, *free_voice = 0, *best = 0;
+    int active = 0, live = 0;
+    for (int i = 0; i < NFM_VOICES; ++i) {
+        nfm_voice *v = &e->voice[i];
+        if (v->slot < 0) {
+            if (!free_voice) free_voice = v;
+            continue;
+        }
+        ++active;
+        if (v->fading) continue;
+        ++live;
+        nfm_voice *prev = latest[v->slot];
+        if (!prev || e->clock - v->age < e->clock - prev->age) latest[v->slot] = v;
+    }
+    if (active < lim) return free_voice;
+    float score = 0.0f;
+    /* Only the low-level test API allows a cap below the number of tracks.
+     * Relax protection there, keeping track 1 until the last possible choice. */
+    for (int pass = 0; !best && pass < 4; ++pass) {
+        for (int i = 0; i < NFM_VOICES; ++i) {
+            nfm_voice *v = &e->voice[i];
+            /* Reusing a fading slot while the guard is shedding layers must
+             * not turn a four-voice limit back into eight live voices. */
+            if (v->slot < 0 || (v->fading && live >= lim)) continue;
+            if (latest[v->slot] == v) {
+                int protect = v->slot == s ? 1 : v->slot == e->priority_slot ? 3 : 2;
+                if (pass < protect) continue;
+            }
+            float level = v->fading ? v->fade - 2.0f : v->peak * (v->gain_l + v->gain_r);
+            if (!best || level < score || (level == score && e->clock - v->age > e->clock - best->age)) {
+                best = v;
+                score = level;
+            }
+        }
+    }
+    release_tail(e, best);
+    if (!best->fading) ++e->tails_reused;
+    return best;
+}
+
 NFM_CODE static nfm_voice *pick_voice(nfm_engine *e, int s)
 {
     nfm_voice *best = 0;
@@ -667,7 +791,8 @@ NFM_CODE static nfm_voice *pick_voice(nfm_engine *e, int s)
             }
         }
     }
-    int lim = e->voice_limit < 1 ? 1 : e->voice_limit > NFM_VOICES ? NFM_VOICES : e->voice_limit;
+    int lim = nfm_capacity(e);
+    if (overlap_enabled(e)) return pick_overlap(e, s, lim);
     for (int v = 0; v < lim; ++v)
         if (e->voice[v].slot < 0) return &e->voice[v];
     /* Steal: a fading voice first, otherwise the oldest; the priority slot's only by its own. */
@@ -749,6 +874,7 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     float vel_amp = velocity * (0.4f + 0.6f * velocity);
     float vel_idx = 0.55f + 0.45f * velocity;
 
+    v->last_out = 0.0f;
     v->slot = (int8_t)s;
     v->fading = 0;
     v->fade = 1.0f;
@@ -774,6 +900,8 @@ NFM_CODE int nfm_trigger(nfm_engine *e, int s, float velocity, float transpose)
     v->sweep_mods = val[NFM_SWEEP_MODS];
     v->pitch_env = 1.0f;
     v->pitch_k = t60_coef(val[NFM_PITCH_DECAY], sr);
+    /* The same float multiplications, once per hit instead of every eight samples. */
+    for (int step = 1; step < CTL_STEP; step *= 2) v->pitch_k *= v->pitch_k;
     v->att = 0.0f;
     v->att_hold = sl->attack > val[NFM_ATTACK];
     v->att_inc = 1.0f / ((v->att_hold ? sl->attack : val[NFM_ATTACK]) * sr + 1.0f);
@@ -983,7 +1111,9 @@ NFM_CODE NFM_HOT static float mod_delay(const nfm_mod *m, float u, float sr)
 {
     float ms = m->type == NFM_MOD_FLANGER ? 0.5f + u * (0.5f + 3.0f * m->amount)
                                           : 7.0f + u * (2.0f + 5.0f * m->amount);
-    return ms * 0.001f * sr;
+    float frames = ms * 0.001f * sr;
+    /* Other hosts can supply a higher sample rate than Wild's fixed 44.1 kHz. */
+    return frames > NFM_MOD_LEN - 2 ? NFM_MOD_LEN - 2 : frames;
 }
 
 NFM_CODE NFM_HOT void nfm_mod_block(nfm_mod *m, float sr, int n)
@@ -1088,7 +1218,9 @@ NFM_CODE NFM_HOT static inline float mod_line(const nfm_mod *m, nfm_mod_state *s
     int di = (int)d;
     float t = d - (float)di;
     uint16_t w = s->w;
-    float a = mod_get(s->line[(w - di) & (NFM_MOD_LEN - 1)]), b = mod_get(s->line[(w - di - 1) & (NFM_MOD_LEN - 1)]);
+    int r = (int)w - di;
+    if (r < 0) r += NFM_MOD_LEN;
+    float a = mod_get(s->line[r]), b = mod_get(s->line[r ? r - 1 : NFM_MOD_LEN - 1]);
     float del = a + (b - a) * t, in, y;
     if (m->type == NFM_MOD_FLANGER) {
         in = x + del * (0.3f + 0.55f * m->amount);
@@ -1098,8 +1230,8 @@ NFM_CODE NFM_HOT static inline float mod_line(const nfm_mod *m, nfm_mod_state *s
         in = x;
         y = (x + del * wet) * (1.0f / (1.0f + 0.5f * wet));
     }
-    s->line[w & (NFM_MOD_LEN - 1)] = mod_put(in);
-    s->w = (uint16_t)(w + 1u);
+    s->line[w] = mod_put(in);
+    s->w = w + 1u == NFM_MOD_LEN ? 0 : (uint16_t)(w + 1u);
     return mod_match(s, x, y, i);
 }
 
@@ -1171,27 +1303,30 @@ NFM_CODE uint32_t nfm_voice_age(const nfm_engine *e, int voice)
 
 NFM_CODE NFM_HOT static void voice_control(nfm_engine *e, nfm_voice *v)
 {
-    float pk = v->pitch_k, k8 = pk * pk;
-    k8 *= k8;
-    k8 *= k8;
-    v->pitch_env *= k8;
-    float sweep = v->pitch_depth * v->pitch_env;
-    float fc = v->f0 * exp2_approx(sweep) * e->inv_sr;
-    float fm = v->f0 * exp2_approx(sweep * v->sweep_mods) * e->inv_sr;
     float loud = 0.0f;
-    for (int k = 0; k < NFM_OPS; ++k) {
-        int c = (v->carriers >> k) & 1;
-        float inc = (c ? fc : fm) * v->ratio[k];
-        v->inc[k] = inc > 0.45f ? 0.45f : inc;
-        if (c) loud += v->env[k];
-    }
-
     if (v->cym) {   /* the low-pass closing, its coefficients for the next steps */
+        v->pitch_env = 0.0f; /* no longer a just-triggered hit if the slot changes to Kick */
         v->c_fc = v->c_fc1 + (v->c_fc - v->c_fc1) * v->c_fck;
         v->c_g = svf_g(e, v->c_fc);
         v->c_kg = 1.4142136f + v->c_g;
         v->c_h = 1.0f / (1.0f + v->c_g * v->c_kg);
         loud = v->c_body + v->c_stick;
+    } else {
+        /* Positive sweeps only decrease. Once both exponentials have rounded
+         * to exactly one, the four phase increments are final for this hit. */
+        if (v->pitch_env > 0.0f) {
+            v->pitch_env *= v->pitch_k;
+            float sweep = v->pitch_depth * v->pitch_env;
+            float c = exp2_approx(sweep), m = exp2_approx(sweep * v->sweep_mods);
+            if (c == 1.0f && m == 1.0f) v->pitch_env = 0.0f;
+            float fc = v->f0 * c * e->inv_sr, fm = v->f0 * m * e->inv_sr;
+            for (int k = 0; k < NFM_OPS; ++k) {
+                float inc = ((v->carriers >> k) & 1 ? fc : fm) * v->ratio[k];
+                v->inc[k] = inc > 0.45f ? 0.45f : inc;
+            }
+        }
+        for (int k = 0; k < NFM_OPS; ++k)
+            if ((v->carriers >> k) & 1) loud += v->env[k];
     }
     /* A voice ends when every source is silent and the rings have died. */
     if ((v->fading && v->fade < 1e-4f) ||
@@ -1404,7 +1539,8 @@ NFM_CODE NFM_HOT static inline float voice_tick(const nfm_engine *e, nfm_voice *
     return x;
 }
 
-NFM_CODE NFM_HOT void nfm_render(nfm_engine *e, float *out_l, float *out_r, int n)
+/* Standalone mix only. Wild always uses nfm_render_bus through nfx. */
+NFM_CODE void nfm_render(nfm_engine *e, float *out_l, float *out_r, int n)
 {
     nfm_render_bus(e, out_l, out_r, 0, 0, n);
     for (int i = 0; i < n; ++i) {
@@ -1428,6 +1564,7 @@ NFM_CODE NFM_HOT void nfm_render_bus(nfm_engine *e, float *out_l, float *out_r, 
     for (int si = 0; si < NFM_SLOTS; ++si) nfm_mod_block(&e->mod[si], e->sr, n);
     /* a voice's frames first, then its effect over them, then into the buses: each loop simple */
     NFM_DATA static float vb[64];
+    if (e->releasing) render_releases(e, out_l, out_r, rev, dly, n, vb);
     for (int vi = 0; vi < NFM_VOICES; ++vi) {
         nfm_voice *v = &e->voice[vi];
         int slot = v->slot;
@@ -1449,7 +1586,11 @@ NFM_CODE NFM_HOT void nfm_render_bus(nfm_engine *e, float *out_l, float *out_r, 
                 vb[m] = voice_tick(e, v, &e->rng);
             }
             if (v->mod_on) mod_run(&e->mod[slot], &v->ms, vb, i0, m);
-            if (e->tap) e->tap(slot, vb, gs*0.5f, i0, m);
+            if (m) v->last_out = vb[m - 1];
+            if (e->tap) {
+                e->tap_r = gr;
+                e->tap(slot, vb, gs*0.5f, i0, m);
+            }
             float *pl = ol + i0, *pr = or_ + i0;
             for (int i = 0; i < m; ++i) {
                 pl[i] += vb[i] * gl;

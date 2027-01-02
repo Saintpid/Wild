@@ -39,6 +39,11 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
     uint32_t t0 = fm1_ticks(), us, budget = HALF_FRAMES * 1000000u / FS;
     om_dbg.in_audio = 1;
 #if FELUCCA_UAC
+#if FELUCCA_UAC_STEMS
+    if (usb_stems || ne_stem_buf)
+        ne_stem_buf = uac_stems_clock(wild_audio.produced - wild_audio.consumed);
+    else
+#endif
     uac_render_start(ne_usb_audio);
 #endif
     {
@@ -47,7 +52,8 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
             if (!wild_consume(&wild_audio, o + 2u * k, master_q12))
                 audio_xruns++;
 #if FELUCCA_UAC
-            uac_tap(o + 2u * k, REND_FRAMES);       /* the USB audio input: the same master output */
+            if (!usb_stems)
+                uac_tap(o + 2u * k, REND_FRAMES);   /* the USB audio input: the same master output */
 #endif
         }
     }
@@ -141,6 +147,10 @@ void fm1_timer5_irq(void)
     /* 2 kHz: all USB SIE traffic lives here. This ISR now nests into the audio render (so the key
      * matrix keeps its rhythm, below); USB shares the MIDI queues with the audio ISR, so a poll that
      * falls inside the render waits for the first tick outside it, as it did before the nesting. */
+#if FELUCCA_UAC_STEMS
+    if (usb_stems && sub % 5u)
+        uac_service();                              /* (the stems' packets: each tick; the polls below have the fifth) */
+#endif
     if (sub % 5u == 0u) {
         usb_due = 1;
 #if FELUCCA_UAC
@@ -179,7 +189,7 @@ extern void isr_timer5(void);
  * byte for byte Felucca's.) */
 static void usb_retry_soft(uint32_t now_ms)
 {
-#if FELUCCA_USB_HOST
+#ifdef USB_RETRY_MS
 #define t usb_retry_ms                              /* usb_host.c sets it back when the port is a device again */
 #else
     static uint32_t t;
@@ -217,7 +227,7 @@ static void usb_retry_soft(uint32_t now_ms)
     sie_wr(S_INTRRX2E, 0);
     fm1_usb_ep_enable(0x1Fu);
     usb.up = usb.timeouts < 3u;
-#if FELUCCA_USB_HOST
+#ifdef USB_RETRY_MS
 #undef t
 #endif
 }
@@ -381,6 +391,10 @@ static void fm1_main(void)
     ne_set_clock(split_ticks);
     project_load();                                 /* defaults when nothing (or another format) is saved */
     project_apply();
+#if FELUCCA_UAC_STEMS
+    usb_stems = proj.g[G_USBAUDIO] == NE_USB_STEMS;
+    ne_stem_out = uac_stems_put;
+#endif
     usb_start();
 #if OM_TRS
     uart_midi_init();                               /* before TIMER5: it read-modify-writes port H too */
@@ -413,6 +427,9 @@ static void fm1_main(void)
         fm1_wdt_feed();
 #if FELUCCA_USB_HOST
         usb_host_task(fm1_ms);                      /* the Fire's port (Setup): finds and keeps it; a device else */
+#endif
+#if FELUCCA_UAC_STEMS
+        usb_stems_want(proj.g[G_USBAUDIO] == NE_USB_STEMS, fm1_ms);           /* Setup's USB row: the port as two channels, or as the stems */
 #endif
         usb_retry_soft(fm1_ms);
         if (fm1_ms > 30000u && bootguard.pending) {     /* a crash or hang in the first 30 s counts */
